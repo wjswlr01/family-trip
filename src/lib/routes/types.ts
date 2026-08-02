@@ -16,11 +16,31 @@ export type TransitLine = {
   name: string;
 };
 
+export type TransitStop = {
+  name: string;
+  /** RFC3339 instant. 표시할 때 여행지 타임존으로 바꾼다 (formatTripClock). */
+  time: string | null;
+};
+
+/** 한 구간의 탑승 안내. 짧게 쪼개져 오는 도보 조각은 서버에서 합쳐 둔다. */
+export type TransitStep =
+  | { kind: 'walk'; durationSec: number }
+  | {
+      kind: 'ride';
+      line: TransitLine;
+      /** 노선의 방면 ("Circular Quay"). */
+      headsign: string | null;
+      stopCount: number | null;
+      from: TransitStop;
+      to: TransitStop;
+    };
+
 export type SegmentRouteResult = {
   durationSec: number;
   distanceM: number;
   polyline: string | null;
   transitLines: TransitLine[];
+  transitSteps: TransitStep[];
   /** 여행일의 대중교통 시간표가 아직 없어 가까운 같은 요일로 추정한 값. */
   estimated: boolean;
 };
@@ -41,16 +61,54 @@ export function vehicleKind(vehicle: string): VehicleKind {
   return 'other';
 }
 
-/** 지도 라벨용 한 줄 요약. 환승은 첫 노선만 쓰고 나머지는 개수로 줄인다. */
+/** 노선 번호만으로는 뭘 타는지 모른다. 기차·전철은 노선기호(T4, M1)가 명확해 생략. */
+export function transitLineLabel(line: TransitLine): string {
+  const kind = vehicleKind(line.vehicle);
+  if (kind === 'ferry') return `페리 ${line.name}`;
+  if (kind === 'bus') return `버스 ${line.name}`;
+  return line.name;
+}
+
+/** 지도 라벨용 한 줄 요약. 환승은 첫 노선만 쓰고 나머지는 횟수로 줄인다. */
 export function transitSummary(
   lines: TransitLine[] | null | undefined,
 ): { kind: VehicleKind; text: string } | null {
   const first = (lines ?? [])[0];
   if (!first) return null;
-  const kind = vehicleKind(first.vehicle);
-  const name = kind === 'ferry' ? `페리 ${first.name}` : first.name;
-  const rest = (lines ?? []).length - 1;
-  return { kind, text: rest > 0 ? `${name} 외 ${rest}개` : name };
+  const transfers = (lines ?? []).length - 1;
+  const label = transitLineLabel(first);
+  return {
+    kind: vehicleKind(first.vehicle),
+    text: transfers > 0 ? `${label} 외 ${transfers}회 환승` : label,
+  };
+}
+
+const DIRECTIONS_TRAVEL_MODE: Record<TravelMode, string> = {
+  drive: 'driving',
+  transit: 'transit',
+  walk: 'walking',
+};
+
+/**
+ * 구글맵 길찾기 딥링크.
+ *
+ * 실시간 운행정보는 붙이지 않는다 — 여행일이 멀어 지금은 실시간 데이터가 없고,
+ * 현지에서는 구글맵 앱이 가장 정확하다. 그 앱으로 넘기는 것이 최선이다.
+ */
+export function directionsUrl(
+  from: { lat: number; lng: number },
+  to: { lat: number; lng: number },
+  mode: TravelMode,
+): string {
+  // 좌표는 number 로 타입이 보장되므로 그대로 붙인다 (쉼표를 인코딩하지 않는 쪽이
+  // 구글맵 공식 예시 형태와 같다).
+  const query = [
+    'api=1',
+    `origin=${from.lat},${from.lng}`,
+    `destination=${to.lat},${to.lng}`,
+    `travelmode=${DIRECTIONS_TRAVEL_MODE[mode]}`,
+  ].join('&');
+  return `https://www.google.com/maps/dir/?${query}`;
 }
 
 /** "차량 12분 · 5.4km" 의 뒷부분. */

@@ -202,6 +202,7 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 수단 아이콘(`drive=Car`, `transit=TrainFront`, `walk=Footprints`, 페리 포함 시 `Ship`) + `caption` 12·400 muted
 로 `"차량 12분 · 5.4km"`. 탭하면 수단이 차량→대중교통→도보로 순환하며 `mode_override` 로 저장된다.
 배지: `예상`(warning-subtle, 여행일 시간표 미공개) / `직접 지정`(mute).
+오른쪽에 `<DirectionsLink compact />` (§7.8.2) 를 나란히 둔다 — 토글 버튼 안에 넣으면 버튼 중첩이 된다.
 
 ### 7.8 지도 탭 (Phase 4)
 `app/(app)/map/map-tab.tsx`. 마커는 `--color-accent` 원 + 흰 순번 라벨.
@@ -212,11 +213,25 @@ Canvas API 에는 Tailwind 클래스를 못 쓰므로 `getComputedStyle` 로 토
 ### 7.8.1 경로 라벨 칩 (Phase 4)
 `components/map/route-label-layer.tsx`. 경로선 중간 지점에 뜨는 칩:
 `bg-card` + `border-hairline` + `rounded-badge` + `text-caption`(12px) + 12px 아이콘, 그림자 없음.
-대중교통은 `노선명 · 소요시간`(환승 시 `노선명 외 N개`), 차량·도보는 소요시간만.
-아이콘은 페리 `Ship` / 기차·전철 `TrainFront` / 버스 `Bus` / 차량 `Car` / 도보 `Footprints`.
+**한 줄 고정** (`h-6` + `w-max` + `max-w-[220px]`): `w-max` 가 없으면 폭 0 인 오버레이 컨테이너에
+맞춰 칩이 세로로 찢어진다. 넘치면 노선명만 말줄임되고 소요시간은 `flex-none` 으로 항상 남는다.
+대중교통은 `수단 노선명 · 소요시간`(`버스 333 · 1시간 22분`, `페리 MFF · 18분`, 기차는 노선기호가
+명확해 `T4 · 24분`), 환승 시 `버스 333 외 1회 환승 · 1시간 22분`. 차량·도보는 소요시간만.
+아이콘은 `components/routes/icons.ts` 공용 맵 (페리 `Ship` / 기차·전철 `TrainFront` / 버스 `Bus` /
+차량 `Car` / 도보 `Footprints`).
 칩 DOM 은 React 가 그리고(토큰·아이콘 재사용) 위치·표시 여부만 `OverlayView.draw` 에서 계산한다.
 겹치면 우선순위(노선명 있는 라벨 > 소요시간 긴 라벨)가 낮은 쪽을 `visibility:hidden` 으로 숨기고,
 마커 순번을 가리지 않도록 마커 반경 18px 도 점유 영역으로 잡는다. 줌아웃하면 자연히 뒤 순위부터 사라진다.
+
+### 7.8.2 `<TransitGuide />` · `<DirectionsLink />` (Phase 4)
+`components/routes/`. 마커 바텀시트의 탑승 안내:
+`승차 정류장 + 출발시각` / `아이콘 + 수단 노선명 + (방면) + N정거장` / `하차 정류장 + 도착시각`,
+도보 구간은 `도보 7분`. 시각은 `formatTripClock` 으로 여행지(시드니) 기준 24시간제 `tabular`.
+추정 시각일 때는 마지막에 caption 으로 알린다.
+`<DirectionsLink />` 는 구글맵 길찾기 딥링크(새 탭). 실시간 운행정보 API 는 붙이지 않는다 —
+여행일이 멀어 실시간 데이터가 없고 현지에서는 구글맵 앱이 가장 정확하다.
+바텀시트에서는 텍스트 버튼(`min-h-11` + hairline 테두리), 타임라인에서는 자리가 좁아 아이콘만
+(`compact`, `w-9`, `aria-label` 로 이름 제공).
 
 ### 7.9 `<BottomTabs />` (재작성)
 4탭 고정. 활성 라벨 13·600 accent, 비활성 14·400 muted. 높이 84 + 세이프에어리어 22.

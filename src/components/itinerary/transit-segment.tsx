@@ -1,16 +1,10 @@
 'use client';
 
 import clsx from 'clsx';
-import {
-  Car,
-  Footprints,
-  LoaderCircle,
-  RefreshCw,
-  Ship,
-  TrainFront,
-  type LucideIcon,
-} from 'lucide-react';
+import { LoaderCircle, RefreshCw, Ship, type LucideIcon } from 'lucide-react';
 import type { DaySegment } from '@/lib/hooks/use-day-routes';
+import { DirectionsLink } from '@/components/routes/directions-link';
+import { MODE_ICON } from '@/components/routes/icons';
 import { formatDistance, formatDuration, hasFerry, MODE_LABEL } from '@/lib/routes/types';
 
 type Props = {
@@ -82,12 +76,13 @@ export function TransitSegment({ segment, onToggle, onRetry, toggling }: Props) 
           </>
         )}
       </button>
+      {/* 현지 실시간 정보는 구글맵 앱이 정확하다. 수단 토글 버튼과 겹치지 않게 옆에 둔다. */}
+      <DirectionsLink
+        from={{ lat: segment.fromItem.place.lat, lng: segment.fromItem.place.lng }}
+        to={{ lat: segment.toItem.place.lat, lng: segment.toItem.place.lng }}
+        mode={segment.mode}
+        compact
+      />
     </div>
   );
 }
-
-const MODE_ICON = {
-  drive: Car,
-  transit: TrainFront,
-  walk: Footprints,
-} satisfies Record<DaySegment['mode'], LucideIcon>;

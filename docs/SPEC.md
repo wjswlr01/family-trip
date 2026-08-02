@@ -86,7 +86,9 @@
 - **places**: id, trip_id, google_place_id, name, lat, lng, address, rating, photo_ref, category(enum: food|cafe|sight|etc), memo, created_by
 - **itinerary_items**: id, trip_id, place_id FK, day_no(int, **0 부터** — Day 0 = 출국일), time(time), sort_hint, created_by
 - **day_notes**: id, trip_id, day_no, body, created_by — Day 별 개요 메모. itinerary_items 는 place_id 가 NOT NULL 이라 장소 없는 개요를 담을 수 없어 별도 테이블로 둔다. unique(trip_id, day_no)
-- **route_segments**: id, trip_id, day_no, from_item_id, to_item_id, mode(enum: drive|transit|walk), mode_override(bool), duration_sec, distance_m, polyline, computed_at
+- **route_segments**: id, trip_id, day_no, from_item_id, to_item_id, mode(enum: drive|transit|walk), mode_override(bool), duration_sec, distance_m, polyline, input_key, transit_lines(jsonb), transit_steps(jsonb), computed_at
+  - `input_key` = `출발장소|도착장소|출발벽시계|수단` 서명. 이 값이 그대로면 Routes API 를 다시 부르지 않는다(§3.4 "장소/시간/수단 변경 시에만 재계산").
+  - `transit_lines` = 노선 요약(vehicle, name) 배열, `transit_steps` = 승·하차 정류장·시각·방면·정차 수 배열. 둘 다 같은 응답에서 필드마스크만 넓혀 받는다.
 - **comments**: id, place_id FK, author_id FK, body, created_at
 - **phrases** (Phase 7 추가): id, trip_id, source_text, translated_text, sort_order, is_default(bool), created_by, created_at
 - RLS: 인증된 사용자(=가족)만 전체 읽기/쓰기. comments 삭제는 author 본인만. phrases 시드(is_default=true) 는 삭제 대신 숨김.

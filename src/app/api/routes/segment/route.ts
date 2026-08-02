@@ -2,7 +2,12 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import { requireGoogleRoutesKey } from '@/lib/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import type { SegmentRouteResult, TransitLine, TravelMode } from '@/lib/routes/types';
+import type {
+  SegmentRouteResult,
+  TransitLine,
+  TransitStep,
+  TravelMode,
+} from '@/lib/routes/types';
 
 export const runtime = 'nodejs';
 
@@ -17,10 +22,20 @@ export const runtime = 'nodejs';
 
 const COMPUTE_ROUTES_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
 
+// 탑승 안내(정류장·시각·방면·정차 수)는 같은 응답에 들어 있다. 필드마스크만
+// 넓히면 되므로 호출 횟수는 늘지 않는다.
 const FIELD_MASK = [
   'routes.duration',
   'routes.distanceMeters',
   'routes.polyline.encodedPolyline',
+  'routes.legs.steps.travelMode',
+  'routes.legs.steps.staticDuration',
+  'routes.legs.steps.transitDetails.headsign',
+  'routes.legs.steps.transitDetails.stopCount',
+  'routes.legs.steps.transitDetails.stopDetails.departureStop.name',
+  'routes.legs.steps.transitDetails.stopDetails.departureTime',
+  'routes.legs.steps.transitDetails.stopDetails.arrivalStop.name',
+  'routes.legs.steps.transitDetails.stopDetails.arrivalTime',
   'routes.legs.steps.transitDetails.transitLine.vehicle.type',
   'routes.legs.steps.transitDetails.transitLine.nameShort',
   'routes.legs.steps.transitDetails.transitLine.name',
@@ -87,6 +102,8 @@ export async function POST(req: Request) {
     distanceM: route.distanceMeters ?? 0,
     polyline: route.polyline?.encodedPolyline ?? null,
     transitLines: extractTransitLines(route),
+    // 차량·도보에는 안내할 단계가 없다 (도보 한 줄뿐).
+    transitSteps: mode === 'transit' ? extractTransitSteps(route) : [],
     estimated,
   };
   return NextResponse.json(result);
@@ -218,6 +235,43 @@ function extractTransitLines(route: ComputeRoute): TransitLine[] {
   return out;
 }
 
+/**
+ * 승·하차 안내. 실제 응답에는 30초짜리 도보가 여러 조각으로 쪼개져 오므로
+ * (예: Manly Wharf 앞에서 WALK 8개) 이어지는 도보를 하나로 합친다.
+ */
+function extractTransitSteps(route: ComputeRoute): TransitStep[] {
+  const out: TransitStep[] = [];
+  for (const leg of route.legs ?? []) {
+    for (const step of leg.steps ?? []) {
+      const details = step.transitDetails;
+      if (!details?.transitLine) {
+        const last = out[out.length - 1];
+        const sec = parseDuration(step.staticDuration);
+        if (last?.kind === 'walk') last.durationSec += sec;
+        else out.push({ kind: 'walk', durationSec: sec });
+        continue;
+      }
+      const stops = details.stopDetails;
+      out.push({
+        kind: 'ride',
+        line: {
+          vehicle: details.transitLine.vehicle?.type ?? 'OTHER',
+          name: details.transitLine.nameShort ?? details.transitLine.name ?? '',
+        },
+        headsign: details.headsign ?? null,
+        stopCount: details.stopCount ?? null,
+        from: {
+          name: stops?.departureStop?.name ?? '',
+          time: stops?.departureTime ?? null,
+        },
+        to: { name: stops?.arrivalStop?.name ?? '', time: stops?.arrivalTime ?? null },
+      });
+    }
+  }
+  // 1분도 안 되는 도보는 안내에 도움이 되지 않는다.
+  return out.filter((s) => s.kind !== 'walk' || s.durationSec >= 60);
+}
+
 type ComputeRoutesResponse = { routes?: ComputeRoute[] };
 type ComputeRoute = {
   duration?: string;
@@ -225,7 +279,16 @@ type ComputeRoute = {
   polyline?: { encodedPolyline?: string };
   legs?: {
     steps?: {
+      staticDuration?: string;
       transitDetails?: {
+        headsign?: string;
+        stopCount?: number;
+        stopDetails?: {
+          departureStop?: { name?: string };
+          departureTime?: string;
+          arrivalStop?: { name?: string };
+          arrivalTime?: string;
+        };
         transitLine?: {
           vehicle?: { type?: string };
           nameShort?: string;

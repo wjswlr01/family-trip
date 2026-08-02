@@ -40,6 +40,16 @@ export function wallClockToInstant(dateISO: string, time: string, timeZone = TRI
   return new Date(instant);
 }
 
+/** RFC3339 instant → 여행지 기준 "09:12". Routes API 가 준 시각을 그대로 쓴다. */
+export function formatTripClock(iso: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: TRIP_TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(iso));
+}
+
 /** timeZone 이 주어진 instant 에서 UTC 보다 얼마나 앞서는지 (ms). */
 function tzOffsetMs(instant: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat('en-US', {

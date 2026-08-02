@@ -12,6 +12,7 @@ import {
   TRAVEL_MODES,
   type SegmentRouteResult,
   type TransitLine,
+  type TransitStep,
   type TravelMode,
 } from '@/lib/routes/types';
 
@@ -28,11 +29,12 @@ export type RouteSegmentRow = {
   polyline: string | null;
   input_key: string | null;
   transit_lines: TransitLine[] | null;
+  transit_steps: TransitStep[] | null;
   computed_at: string;
 };
 
 const ROW_COLUMNS =
-  'id, trip_id, day_no, from_item_id, to_item_id, mode, mode_override, duration_sec, distance_m, polyline, input_key, transit_lines, computed_at';
+  'id, trip_id, day_no, from_item_id, to_item_id, mode, mode_override, duration_sec, distance_m, polyline, input_key, transit_lines, transit_steps, computed_at';
 
 const pairKey = (fromId: string, toId: string) => `${fromId}|${toId}`;
 
@@ -68,6 +70,7 @@ export type DaySegment = {
   distanceM: number | null;
   polyline: string | null;
   transitLines: TransitLine[];
+  transitSteps: TransitStep[];
   /** 여행일 시간표가 아직 없어 같은 요일로 추정한 값. */
   estimated: boolean;
   errorMsg: string | null;
@@ -124,6 +127,7 @@ export function useDayRoutes(trip: Trip | null | undefined, dayNo: number) {
           distanceM: null,
           polyline: null,
           transitLines: [],
+          transitSteps: [],
           estimated: false,
           errorMsg: null,
         };
@@ -139,6 +143,7 @@ export function useDayRoutes(trip: Trip | null | undefined, dayNo: number) {
         distanceM: outcome.result?.distanceM ?? null,
         polyline: outcome.result?.polyline ?? null,
         transitLines: outcome.result?.transitLines ?? [],
+        transitSteps: outcome.result?.transitSteps ?? [],
         estimated: outcome.result?.estimated ?? false,
         errorMsg: outcome.error ?? null,
       };
@@ -189,6 +194,7 @@ export function useToggleSegmentMode() {
           distance_m: null,
           polyline: null,
           transit_lines: null,
+          transit_steps: null,
         },
         { onConflict: 'from_item_id,to_item_id' },
       );
@@ -265,7 +271,10 @@ async function resolveDayRoutes(
     if (
       row &&
       (row.input_key === plan.inputKey || row.input_key === estKey) &&
-      row.duration_sec !== null
+      row.duration_sec !== null &&
+      // 0007 이전에 캐시된 transit 구간에는 탑승 안내가 없다. 딱 한 번 다시 계산한다
+      // (결과가 비어도 [] 로 저장되므로 반복 호출로 이어지지 않는다).
+      !(plan.mode === 'transit' && row.transit_steps === null)
     ) {
       out.set(plan.key, {
         result: {
@@ -273,6 +282,7 @@ async function resolveDayRoutes(
           distanceM: row.distance_m ?? 0,
           polyline: row.polyline,
           transitLines: row.transit_lines ?? [],
+          transitSteps: row.transit_steps ?? [],
           estimated: row.input_key === estKey,
         },
       });
@@ -339,6 +349,7 @@ async function persistSegment(
       distance_m: result.distanceM,
       polyline: result.polyline,
       transit_lines: result.transitLines,
+      transit_steps: result.transitSteps,
       input_key: inputKey,
       computed_at: new Date().toISOString(),
     },

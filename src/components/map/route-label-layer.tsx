@@ -2,25 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bus, Car, Footprints, Ship, TrainFront, type LucideIcon } from 'lucide-react';
-
-export type LabelIcon = 'drive' | 'walk' | 'ferry' | 'rail' | 'bus';
+import type { LucideIcon } from 'lucide-react';
 
 export type RouteLabel = {
   key: string;
   position: google.maps.LatLngLiteral;
-  text: string;
-  icon: LabelIcon;
+  /** 노선 요약. 길면 말줄임된다. 차량·도보는 없음. */
+  primary: string | null;
+  /** 소요시간. 항상 다 보여준다. */
+  secondary: string;
+  icon: LucideIcon;
   /** 라벨끼리 겹칠 때 먼저 살릴 순서. 큰 값이 이긴다. */
   priority: number;
-};
-
-const ICON: Record<LabelIcon, LucideIcon> = {
-  drive: Car,
-  walk: Footprints,
-  ferry: Ship,
-  rail: TrainFront,
-  bus: Bus,
 };
 
 /** 마커 아이콘 반지름(px) + 여유. 라벨이 순번을 가리지 않게 한다. */
@@ -132,7 +125,8 @@ export function RouteLabelLayer({
 
   return createPortal(
     labels.map((label) => {
-      const Icon = ICON[label.icon];
+      const Icon = label.icon;
+      // w-max 가 없으면 폭 0 인 컨테이너에 맞춰 줄바꿈된다 (칩이 세로로 찢어지던 원인).
       return (
         <div
           key={label.key}
@@ -140,10 +134,11 @@ export function RouteLabelLayer({
             if (el) nodesRef.current.set(label.key, el);
             else nodesRef.current.delete(label.key);
           }}
-          className="pointer-events-none invisible absolute left-0 top-0 flex items-center gap-1 whitespace-nowrap rounded-badge border border-hairline bg-card px-1.5 py-0.5 text-caption text-text tabular"
+          className="pointer-events-none invisible absolute left-0 top-0 flex h-6 w-max max-w-[220px] items-center gap-1 whitespace-nowrap rounded-badge border border-hairline bg-card px-1.5 text-caption leading-none text-text tabular"
         >
           <Icon className="h-3 w-3 flex-none text-text-muted" strokeWidth={1.5} />
-          {label.text}
+          {label.primary && <span className="min-w-0 truncate">{label.primary}</span>}
+          <span className="flex-none">{label.primary ? `· ${label.secondary}` : label.secondary}</span>
         </div>
       );
     }),

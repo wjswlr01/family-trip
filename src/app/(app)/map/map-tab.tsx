@@ -8,7 +8,10 @@ import { requireGoogleMapsKey } from '@/lib/env';
 import { tripDays, useCurrentTrip } from '@/lib/hooks/use-current-trip';
 import { useItinerary, type ItineraryItem } from '@/lib/hooks/use-itinerary';
 import { useDayRoutes, type DaySegment } from '@/lib/hooks/use-day-routes';
-import { RouteLabelLayer, type LabelIcon, type RouteLabel } from '@/components/map/route-label-layer';
+import { RouteLabelLayer, type RouteLabel } from '@/components/map/route-label-layer';
+import { DirectionsLink } from '@/components/routes/directions-link';
+import { MODE_ICON, VEHICLE_ICON } from '@/components/routes/icons';
+import { TransitGuide } from '@/components/routes/transit-guide';
 import {
   formatDistance,
   formatDuration,
@@ -260,45 +263,40 @@ function NextLegNote({
   segments: ReturnType<typeof useDayRoutes>['segments'];
 }) {
   const seg = segments.find((s) => s.fromItem.id === itemId);
-  if (!seg || seg.status !== 'ready' || seg.durationSec === null) return null;
+  if (!seg) return null;
   const label = seg.mode === 'transit' && hasFerry(seg.transitLines) ? '페리' : MODE_LABEL[seg.mode];
-  // 지도 라벨은 첫 노선만 보여준다. 환승 전체는 여기서 확인한다.
-  const lines = seg.mode === 'transit' ? seg.transitLines : [];
+  const durationSec = seg.status === 'ready' ? seg.durationSec : null;
   return (
-    <>
-      <p className="text-body-sm text-text-muted">
-        다음 장소까지 {label} {formatDuration(seg.durationSec)}
-        {seg.distanceM !== null && ` · ${formatDistance(seg.distanceM)}`}
-      </p>
-      {lines.length > 0 && (
-        <p className="text-body-sm text-text-muted">{lines.map((l) => l.name).join(' → ')}</p>
+    <div className="flex flex-col gap-2 pt-1">
+      {durationSec !== null && (
+        <p className="text-body-sm text-text-muted">
+          다음 장소까지 {label} {formatDuration(durationSec)}
+          {seg.distanceM !== null && ` · ${formatDistance(seg.distanceM)}`}
+        </p>
       )}
-    </>
+      {/* 지도 라벨은 첫 노선만 보여준다. 환승 전체는 여기서 확인한다. */}
+      <TransitGuide steps={seg.transitSteps} estimated={seg.estimated} />
+      <DirectionsLink
+        from={{ lat: seg.fromItem.place.lat, lng: seg.fromItem.place.lng }}
+        to={{ lat: seg.toItem.place.lat, lng: seg.toItem.place.lng }}
+        mode={seg.mode}
+      />
+    </div>
   );
 }
-
-const ICON_BY_MODE = {
-  drive: 'drive',
-  transit: 'rail',
-  walk: 'walk',
-} satisfies Record<TravelMode, LabelIcon>;
 
 /** 이미 계산된 구간 정보만 쓴다 — 라벨 때문에 Routes API 를 다시 부르지 않는다. */
 function labelFor(seg: DaySegment, path: google.maps.LatLng[]): RouteLabel | null {
   if (seg.status !== 'ready' || seg.durationSec === null) return null;
   const position = midpoint(path);
   if (!position) return null;
-  const duration = formatDuration(seg.durationSec);
   const summary = seg.mode === 'transit' ? transitSummary(seg.transitLines) : null;
   return {
     key: seg.key,
     position,
-    text: summary ? `${summary.text} · ${duration}` : duration,
-    icon: summary
-      ? summary.kind === 'other'
-        ? 'rail'
-        : summary.kind
-      : ICON_BY_MODE[seg.mode],
+    primary: summary?.text ?? null,
+    secondary: formatDuration(seg.durationSec),
+    icon: summary ? VEHICLE_ICON[summary.kind] : MODE_ICON[seg.mode],
     // 노선명이 있는 라벨이 정보량이 크다. 겹치면 이동시간이 짧아도 먼저 살린다.
     priority: seg.durationSec + (summary ? 100_000 : 0),
   };
