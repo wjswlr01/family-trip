@@ -46,8 +46,9 @@
     2. **`src/proxy.ts` 프로필 게이트**: 인증됐지만 profiles 행이 없는 사용자는 자동 로그아웃 후 `/login?reason=no_profile` 로 리다이렉트.
   - 누군가 `supabase.auth.signUp()` 을 직접 호출해 auth.users 만 만들어도 profiles 가 없어 앱을 사용할 수 없다.
 - profiles: 닉네임(필수), 프로필 사진(Storage 업로드, 미설정 시 닉네임 첫 글자+개인색 아바타), 개인색
-- **개인색 팔레트 (고정 6색)**: `#378ADD`, `#1D9E75`, `#D85A30`, `#7F77DD`, `#BA7517`, `#D4537E`
+- **개인색 팔레트 (고정 6색, Claude Design 시안값)**: `#D9772B` (dad) · `#C0496F` (mom) · `#6B5BD2` (son) · `#1D9E75` (daughter) · `#B45309` (aunt) · `#2F7FBF` (spare)
   - 신규 가입 시 이미 사용 중인 색은 제외하고 남은 색에서 배정. 6명 초과 시 순환.
+  - CSS 토큰(`--color-member-*`)과 런타임 상수(`src/lib/palette.ts` `PROFILE_COLORS`) 가 동일 값으로 통일됨.
 - 권한: 가족 전원 동일 — 장소 저장·일정 배치·예약 등록·코멘트 모두 가능
 
 ### 3.2 예약함

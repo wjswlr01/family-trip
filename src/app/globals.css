@@ -1,27 +1,121 @@
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css');
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * ---- Design tokens (Claude Design 시안 handoff, 2026-01) ----
+ * 원본: docs/DESIGN_TOKENS.md 참조.
+ * 하드코딩된 hex 값을 화면에서 재사용하지 말고 여기 토큰을 통해서만 접근한다.
+ */
+@theme {
+  /* Fonts */
+  --font-sans: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont,
+    'Apple SD Gothic Neo', 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif;
+  --font-mono: 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+
+  /* Colors — surface */
+  --color-bg: #F7F7F7;            /* 페이지·앱 배경 (surface / bg) */
+  --color-card: #FFFFFF;          /* 카드·시트 (surface-raised) */
+  --color-mute: #F7F7F7;          /* 입력창 mute, 세션 사이 얇은 밴드 */
+  --color-hairline: #EBEBEB;      /* 얇은 구분선 · 카드 테두리 */
+  --color-divider: #F7F7F7;       /* 카드 내부의 훨씬 얇은 구분선 */
+  --color-scrim: rgba(30, 29, 26, 0.42);
+  --color-map-base: #EBEBEB;
+
+  /* Colors — text */
+  --color-text: #222222;          /* text-primary */
+  --color-text-muted: #717171;    /* text-secondary/tertiary */
+  --color-text-disabled: #DDDDDD; /* placeholder, offline stroke */
+
+  /* Colors — accent (brand blue) */
+  --color-accent: #378ADD;
+  --color-accent-hover: #2B6EB4;
+  --color-accent-subtle: #EAF2FC;
+  --color-accent-tint: #DBEAFE;
+  --color-accent-disabled: #BFDBFE;
+
+  /* Colors — semantic */
+  --color-success: #1D9E75;
+  --color-success-subtle: #ECFDF5;
+  --color-success-strong: #047857;
+
+  --color-danger: #DC2626;
+  --color-danger-strong: #B91C1C;
+  --color-danger-subtle: #FEF2F2;
+  --color-danger-subtle-border: #FECACA;
+
+  --color-warning: #B45309;
+  --color-warning-strong: #92400E;
+  --color-warning-subtle: #FEF3C7;
+
+  /* Personal color palette (고정 6색, from Claude Design 시안) */
+  --color-member-dad: #D9772B;
+  --color-member-mom: #C0496F;
+  --color-member-son: #6B5BD2;
+  --color-member-daughter: #1D9E75;
+  --color-member-aunt: #B45309;
+  --color-member-spare: #2F7FBF;
+
+  /* Type scale (semantic, mobile-first) */
+  --text-micro: 11px;      --text-micro--line-height: 1.4;
+  --text-caption: 12px;    --text-caption--line-height: 1.5;
+  --text-label: 13px;      --text-label--line-height: 1.4;
+  --text-body-sm: 14px;    --text-body-sm--line-height: 1.55;
+  --text-body: 15px;       --text-body--line-height: 1.55;
+  --text-body-lg: 16px;    --text-body-lg--line-height: 1.35;
+  --text-h3: 18px;         --text-h3--line-height: 1.45;
+  --text-title: 20px;      --text-title--line-height: 1.3;
+  --text-title-lg: 22px;   --text-title-lg--line-height: 1.3;
+  --text-display: 26px;    --text-display--line-height: 1.25;
+
+  /* Radius */
+  --radius-badge: 5px;
+  --radius-button: 10px;
+  --radius-card: 12px;
+  --radius-sheet: 24px;
+  --radius-frame: 22px;
+  --radius-pill: 9999px;
+
+  /* Shadow (표면 층위는 hairline + surface 명도차로 표현. 단 하나만 예외) */
+  --shadow-sheet: 0 -4px 16px rgba(0, 0, 0, 0.12);
+
+  /* Tap targets */
+  --spacing-tap: 44px;              /* 최소 탭 타깃 */
+  --spacing-tap-translate: 56px;    /* 번역 화면 (부모님 우선) */
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-}
+/*
+ * ---- Translation-specific overrides (부모님 우선 설계) ----
+ * 번역 화면 내부에서 .translate-scope 를 붙이면 전역 타입 스케일보다 큰 값 강제.
+ * SPEC §8.4: 본문 18px 이상, 결과 22px 이상, 탭 타깃 56px.
+ */
+.translate-scope { font-size: 18px; line-height: 1.55; }
+.translate-scope .t-result { font-size: 24px; line-height: 1.45; font-weight: 600; }
+.translate-scope .t-tap { min-height: 56px; }
 
-html,
-body {
-  background: #f4f4f5; /* zinc-100 */
-  color: var(--foreground);
-  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
-    'Pretendard', 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+/* Base */
+html, body {
+  background: var(--color-bg);
+  color: var(--color-text);
   -webkit-tap-highlight-color: transparent;
+  word-break: keep-all;
 }
 
-/* iOS 입력 확대 방지 */
-input,
-select,
-textarea {
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: 'ss10' 1;  /* Pretendard 한자간 대응 */
+}
+
+/* Korean 자연 줄바꿈 */
+* {
+  text-wrap: pretty;
+}
+
+/* 숫자·영문 tabular */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* iOS 입력창 확대 방지 */
+input, select, textarea {
   font-size: 16px;
 }

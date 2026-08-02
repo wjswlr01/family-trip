@@ -16,8 +16,8 @@ export default function LoginPage() {
 function LoginSkeleton() {
   return (
     <div className="flex flex-1 flex-col gap-8 pt-4">
-      <div className="h-8 w-32 animate-pulse rounded bg-zinc-100" />
-      <div className="h-40 animate-pulse rounded-2xl bg-zinc-100" />
+      <div className="h-8 w-32 animate-pulse rounded bg-mute" />
+      <div className="h-40 animate-pulse rounded-card bg-mute" />
     </div>
   );
 }
@@ -54,30 +54,30 @@ function LoginForm() {
   return (
     <div className="flex flex-1 flex-col gap-8">
       <header className="pt-4">
-        <h1 className="text-2xl font-semibold text-zinc-900">가족여행</h1>
-        <p className="mt-1 text-sm text-zinc-500">로그인해서 여행을 이어가요</p>
+        <h1 className="text-title-lg font-semibold text-text">가족여행</h1>
+        <p className="mt-1 text-body-sm text-text-muted">로그인해서 여행을 이어가요</p>
       </header>
 
       {reason === 'no_profile' && (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <p className="rounded-button bg-warning-subtle px-3 py-2 text-body-sm text-warning-strong">
           이 계정은 초대 코드로 가입되지 않아 사용할 수 없습니다. 가족의 초대 코드로 다시 가입해 주세요.
         </p>
       )}
 
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-zinc-600">이메일</span>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-label font-semibold text-text-muted">이메일</span>
           <input
             type="email"
             autoComplete="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-base outline-none focus:border-zinc-400"
+            className="h-13 rounded-button border border-hairline bg-card px-4 py-3 text-body-lg outline-none focus:border-accent"
           />
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-zinc-600">비밀번호</span>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-label font-semibold text-text-muted">비밀번호</span>
           <input
             type="password"
             autoComplete="current-password"
@@ -85,26 +85,31 @@ function LoginForm() {
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-base outline-none focus:border-zinc-400"
+            className="h-13 rounded-button border border-hairline bg-card px-4 py-3 text-body-lg outline-none focus:border-accent"
           />
         </label>
 
         {error && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+          <p className="rounded-button bg-danger-subtle px-3 py-2 text-body-sm text-danger-strong">
+            {error}
+          </p>
         )}
 
         <button
           type="submit"
           disabled={pending}
-          className="mt-2 rounded-xl bg-zinc-900 px-4 py-3 text-base font-medium text-white disabled:opacity-60"
+          className="mt-2 h-13 rounded-button bg-accent text-body-lg font-semibold text-white disabled:bg-accent-disabled disabled:text-white"
         >
           {pending ? '로그인 중…' : '로그인'}
         </button>
       </form>
 
-      <p className="mt-auto text-center text-sm text-zinc-500">
+      <p className="mt-auto text-center text-body-sm text-text-muted">
         아직 계정이 없으신가요?{' '}
-        <Link href="/signup" className="font-medium text-zinc-900 underline">
+        <Link
+          href="/signup"
+          className="font-semibold text-text underline underline-offset-[3px]"
+        >
           가입하기
         </Link>
       </p>

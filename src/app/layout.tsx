@@ -11,7 +11,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
-  themeColor: '#ffffff',
+  themeColor: '#F7F7F7',
 };
 
 export default function RootLayout({
@@ -21,7 +21,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ko" className="h-full antialiased">
-      <body className="min-h-dvh bg-zinc-100 text-zinc-900">
+      <body className="min-h-dvh bg-bg font-sans text-text">
         <Providers>{children}</Providers>
       </body>
     </html>
