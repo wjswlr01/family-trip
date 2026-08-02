@@ -75,8 +75,9 @@
   --radius-frame: 22px;
   --radius-pill: 9999px;
 
-  /* Shadow (표면 층위는 hairline + surface 명도차로 표현. 단 하나만 예외) */
+  /* Shadow (표면 층위는 hairline + surface 명도차로 표현. 아래 둘만 예외) */
   --shadow-sheet: 0 -4px 16px rgba(0, 0, 0, 0.12);
+  --shadow-fab: 0 4px 12px rgba(0, 0, 0, 0.18);  /* 번역 FAB — 지도 위에도 떠야 한다 */
 
   /* Tap targets */
   --spacing-tap: 44px;              /* 최소 탭 타깃 */

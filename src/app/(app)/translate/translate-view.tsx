@@ -1,0 +1,346 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  ArrowLeftRight,
+  Camera,
+  Check,
+  ChevronLeft,
+  Copy,
+  ExternalLink,
+  Maximize2,
+  Plus,
+  Star,
+  X,
+} from 'lucide-react';
+import { AddPhraseSheet } from '@/components/translate/add-phrase-sheet';
+import { BigView } from '@/components/translate/big-view';
+import {
+  useAddPhrase,
+  useDeletePhrase,
+  useHidePhrase,
+  usePhrases,
+  type Phrase,
+} from '@/lib/hooks/use-phrases';
+import { useCurrentTrip } from '@/lib/hooks/use-current-trip';
+import { googleTranslateUrl, type Direction, type TranslateResult } from '@/lib/translate/types';
+
+const DIRECTION_LABEL: Record<Direction, string> = {
+  'ko-en': '한국어 → English',
+  'en-ko': 'English → 한국어',
+};
+
+export function TranslateView({ userId }: { userId: string }) {
+  const router = useRouter();
+  const tripQ = useCurrentTrip();
+  const trip = tripQ.data ?? null;
+  const phrasesQ = usePhrases(trip?.id);
+  const addPhrase = useAddPhrase();
+  const hidePhrase = useHidePhrase();
+  const deletePhrase = useDeletePhrase();
+
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [direction, setDirection] = useState<Direction>('ko-en');
+  const [text, setText] = useState('');
+  const [result, setResult] = useState<TranslateResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [big, setBig] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [savingPhrase, setSavingPhrase] = useState(false);
+
+  // 실패했을 때 구글 번역 앱으로 넘길 원문. 사진 번역이면 인식한 글자를 쓴다.
+  const [fallbackText, setFallbackText] = useState('');
+
+  const phrases = (phrasesQ.data ?? []).filter((p) => !p.hidden);
+
+  async function onTranslate() {
+    const q = text.trim();
+    if (!q || busy) return;
+    setBusy(true);
+    setErrorMsg(null);
+    setFallbackText(q);
+    clearPhoto();
+    try {
+      const res = await fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text: q, direction }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error ?? '번역하지 못했습니다');
+      setResult(json as TranslateResult);
+    } catch (e) {
+      setResult(null);
+      setErrorMsg(e instanceof Error ? e.message : '번역하지 못했습니다');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onPhoto(file: File) {
+    setBusy(true);
+    setErrorMsg(null);
+    setFallbackText('');
+    clearPhoto();
+    setPhotoUrl(URL.createObjectURL(file));
+    const form = new FormData();
+    form.append('image', file);
+    form.append('direction', direction);
+    try {
+      const res = await fetch('/api/translate/image', { method: 'POST', body: form });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error ?? '사진을 번역하지 못했습니다');
+      setResult(json as TranslateResult);
+      setFallbackText(json.source ?? '');
+    } catch (e) {
+      setResult(null);
+      setErrorMsg(e instanceof Error ? e.message : '사진을 번역하지 못했습니다');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function clearPhoto() {
+    setPhotoUrl((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return null;
+    });
+  }
+
+  async function onCopy() {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(result.translated);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setErrorMsg('복사하지 못했습니다');
+    }
+  }
+
+  async function onSavePhrase(source: string, translated: string) {
+    if (!trip) return;
+    setSavingPhrase(true);
+    setErrorMsg(null);
+    try {
+      let en = translated;
+      if (!en) {
+        const res = await fetch('/api/translate', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text: source, direction: 'ko-en' }),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json?.error ?? '번역하지 못했습니다');
+        en = json.translated as string;
+      }
+      await addPhrase.mutateAsync({
+        trip_id: trip.id,
+        source_text: source,
+        translated_text: en,
+        created_by: userId,
+      });
+      setSheetOpen(false);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : '문장을 저장하지 못했습니다');
+    } finally {
+      setSavingPhrase(false);
+    }
+  }
+
+  async function onRemovePhrase(p: Phrase) {
+    if (!trip) return;
+    if (!confirm(`"${p.source_text}" 를 목록에서 뺄까요?`)) return;
+    try {
+      // 기본 문장은 지워도 마이그레이션이 다시 심는다 — 숨김으로 처리.
+      if (p.is_default) await hidePhrase.mutateAsync({ id: p.id, trip_id: trip.id });
+      else await deletePhrase.mutateAsync({ id: p.id, trip_id: trip.id });
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : '문장을 빼지 못했습니다');
+    }
+  }
+
+  return (
+    <div className="translate-scope flex flex-col pb-[calc(var(--spacing-tabbar)+24px)]">
+      <header className="sticky top-0 z-20 flex items-center gap-1 border-b border-hairline bg-card px-2 py-2">
+        <button
+          type="button"
+          onClick={() => router.back()}
+          aria-label="뒤로"
+          className="grid h-12 w-12 flex-none place-items-center rounded-button text-text"
+        >
+          <ChevronLeft className="h-7 w-7" strokeWidth={1.5} />
+        </button>
+        <h1 className="min-w-0 flex-1 truncate pr-3 text-[19px] font-semibold text-text">번역</h1>
+      </header>
+
+      {/* 방향 토글 — 드롭다운 대신 버튼 하나. 지금 방향을 글로 그대로 적는다. */}
+      <div className="px-5 pt-4">
+        <button
+          type="button"
+          onClick={() => setDirection((d) => (d === 'ko-en' ? 'en-ko' : 'ko-en'))}
+          aria-label={`번역 방향 바꾸기 (지금: ${DIRECTION_LABEL[direction]})`}
+          className="t-tap flex w-full items-center justify-center gap-3 rounded-button border border-hairline bg-card text-[19px] font-semibold text-text"
+        >
+          {DIRECTION_LABEL[direction]}
+          <ArrowLeftRight className="h-5 w-5 text-accent" strokeWidth={2} />
+        </button>
+      </div>
+
+      <div className="px-5 pt-3">
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={3}
+          maxLength={2000}
+          placeholder={direction === 'ko-en' ? '한국어로 적으세요' : 'Type in English'}
+          className="w-full resize-none rounded-card border border-hairline bg-card p-4 text-[18px] leading-relaxed text-text outline-none focus:border-accent"
+        />
+      </div>
+
+      <div className="flex gap-2 px-5 pt-2">
+        <button
+          type="button"
+          onClick={onTranslate}
+          disabled={busy || text.trim().length === 0}
+          className="t-tap flex-1 rounded-button bg-accent text-[18px] font-semibold text-white disabled:bg-accent-disabled"
+        >
+          {busy ? '번역 중…' : '번역하기'}
+        </button>
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          disabled={busy}
+          className="t-tap flex flex-1 items-center justify-center gap-2 rounded-button border border-hairline bg-card text-[18px] font-semibold text-text disabled:text-text-disabled"
+        >
+          <Camera className="h-6 w-6" strokeWidth={1.5} />
+          사진으로 번역
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) onPhoto(f);
+          }}
+        />
+      </div>
+
+      {errorMsg && (
+        <div className="mx-5 mt-3 flex flex-col gap-2 rounded-card bg-danger-subtle p-4">
+          <p className="text-[17px] font-semibold text-danger-strong">{errorMsg}</p>
+          <a
+            href={googleTranslateUrl(fallbackText || text, direction)}
+            target="_blank"
+            rel="noreferrer"
+            className="t-tap flex items-center justify-center gap-2 rounded-button bg-card text-[17px] font-semibold text-text"
+          >
+            <ExternalLink className="h-5 w-5" strokeWidth={1.5} />
+            구글 번역 앱으로 열기
+          </a>
+        </div>
+      )}
+
+      {/* 사진 → 원문 → 번역문 순서로 쌓는다. 사진 위에 글자를 덮지 않는다. */}
+      {(result || photoUrl) && (
+        <section className="mx-5 mt-3 overflow-hidden rounded-card border border-hairline bg-card">
+          {photoUrl && (
+            // 원본 사진을 그대로 띄우는 blob URL — next/image 로 최적화할 대상이 아니다.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={photoUrl} alt="번역한 사진" className="max-h-56 w-full object-cover" />
+          )}
+          {result && (
+            <div className="flex flex-col gap-2 p-4">
+              <p className="whitespace-pre-wrap text-[16px] text-text-muted">{result.source}</p>
+              <p className="t-result whitespace-pre-wrap text-text">{result.translated}</p>
+              <div className="mt-1 flex gap-2">
+                <button
+                  type="button"
+                  onClick={onCopy}
+                  className="t-tap flex flex-1 items-center justify-center gap-2 rounded-button border border-hairline bg-card text-[17px] font-semibold text-text"
+                >
+                  {copied ? (
+                    <Check className="h-5 w-5 text-success" strokeWidth={2} />
+                  ) : (
+                    <Copy className="h-5 w-5" strokeWidth={1.5} />
+                  )}
+                  {copied ? '복사했어요' : '복사'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBig(result.translated)}
+                  className="t-tap flex flex-1 items-center justify-center gap-2 rounded-button bg-accent text-[17px] font-semibold text-white"
+                >
+                  <Maximize2 className="h-5 w-5" strokeWidth={2} />
+                  크게 보기
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* 즐겨찾기 — 번역문을 미리 저장해 두어서 데이터가 안 터져도 눌러서 보여줄 수 있다. */}
+      <section className="mt-6 px-5">
+        <div className="flex items-center gap-2">
+          <Star className="h-5 w-5 text-accent" strokeWidth={1.5} />
+          <h2 className="flex-1 text-[18px] font-semibold text-text">자주 쓰는 문장</h2>
+          <button
+            type="button"
+            onClick={() => setSheetOpen(true)}
+            className="flex h-11 items-center gap-1 rounded-button px-2 text-[16px] font-semibold text-accent"
+          >
+            <Plus className="h-5 w-5" strokeWidth={2} />
+            추가
+          </button>
+        </div>
+        <p className="pt-0.5 text-[15px] text-text-muted">눌러서 바로 크게 보여 주세요</p>
+
+        <ul className="mt-3 flex flex-col overflow-hidden rounded-card border border-hairline bg-card">
+          {phrases.map((p) => (
+            <li key={p.id} className="flex items-center border-b border-hairline last:border-b-0">
+              <button
+                type="button"
+                onClick={() => setBig(p.translated_text)}
+                className="t-tap min-w-0 flex-1 px-4 py-3 text-left"
+              >
+                <div className="truncate text-[18px] font-semibold text-text">{p.source_text}</div>
+                <div className="truncate text-[15px] text-text-muted">{p.translated_text}</div>
+              </button>
+              <button
+                type="button"
+                onClick={() => onRemovePhrase(p)}
+                aria-label={`${p.source_text} 빼기`}
+                className="grid h-12 w-12 flex-none place-items-center text-text-disabled"
+              >
+                <X className="h-5 w-5" strokeWidth={1.5} />
+              </button>
+            </li>
+          ))}
+          {phrases.length === 0 && (
+            <li className="px-4 py-5 text-center text-[16px] text-text-muted">
+              {phrasesQ.isLoading ? '불러오는 중…' : '문장이 없어요.'}
+            </li>
+          )}
+        </ul>
+      </section>
+
+      <AddPhraseSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        saving={savingPhrase}
+        onSubmit={onSavePhrase}
+      />
+
+      {big !== null && <BigView text={big} onClose={() => setBig(null)} />}
+    </div>
+  );
+}

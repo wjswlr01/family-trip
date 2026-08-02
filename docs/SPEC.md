@@ -205,8 +205,19 @@ create table public.phrases (
   translated_text text not null,
   sort_order      int not null default 0,
   is_default      boolean not null default false,
+  hidden          boolean not null default false,
   created_by      uuid references public.profiles(id) on delete set null,
   created_at      timestamptz not null default now()
 );
 -- RLS: 인증 사용자 전원 read/write, 삭제는 본인 생성분만. is_default=true 는 숨김 처리로 대체.
 ```
+`hidden` 은 구현하며 추가했다. `is_default` 문장을 지워도 마이그레이션(`0012_phrases.sql`)이
+다시 심으므로, 삭제 대신 이 플래그를 세운다.
+
+### 8.8 구현 메모 (Phase 7)
+- `/api/translate` (텍스트) · `/api/translate/image` (multipart) 두 라우트에서만 키를 쓴다.
+  사진은 `Buffer` 로 base64 변환해 Vision 에 넘기고 버린다 — 디스크·Storage 에 남기지 않는다.
+- 즐겨찾기 목록은 받을 때마다 `localStorage["phrases:<tripId>"]` 에 통째로 저장하고,
+  네트워크가 죽으면 그걸로 그린다 (`usePhrases` 의 `initialData` + queryFn catch).
+- 번역 실패 시 `구글 번역 앱으로 열기` 버튼을 함께 띄운다 (`googleTranslateUrl`).
+- 사진에서 글자를 못 찾으면 422 `글자를 찾지 못했어요` — 같은 버튼으로 재시도·폴백.

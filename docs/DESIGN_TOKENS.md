@@ -119,11 +119,12 @@ Tailwind 기본 스케일 (`4/8/12/16/20/24 = p-1/p-2/p-3/p-4/p-5/p-6`) 을 그�
 ## 5. Shadow
 
 **그림자 없음이 원칙.** 층위는 hairline border + surface 명도차로 표현.
-**단 하나의 예외:**
+**예외는 아래 둘뿐:**
 
 | 토큰 | 값 | 유틸 | 용도 |
 |---|---|---|---|
 | `--shadow-sheet` | `0 -4px 16px rgba(0,0,0,0.12)` | `shadow-sheet` | 바텀시트 상단 그림자 |
+| `--shadow-fab` | `0 4px 12px rgba(0,0,0,0.18)` | `shadow-fab` | 번역 FAB (지도 위에도 떠야 한다) |
 
 ---
 
@@ -303,6 +304,22 @@ Canvas API 에는 Tailwind 클래스를 못 쓰므로 `getComputedStyle` 로 토
   → 일차(`여행 전체` + Day 칩) → 메모. 편집 모드에서만 삭제 버튼. 레이아웃은 `<BookingSheet />` 와 동일 규칙.
 - **홈 요약 카드** — 탭이 4개로 고정이라 예산은 홈에서 들어간다. `Wallet` 타일 + 총액(AUD + 원화) +
   `1인당 … · 미정 N건` + `ChevronRight`.
+
+### 7.13 번역 `/translate` · `<TranslateFab />` (Phase 7)
+부모님(60~70대)이 주 사용자다. 이 화면만은 전역 타입 스케일 대신 §6 `.translate-scope` 를 쓴다.
+- **`<TranslateFab />`** — `components/translate-fab.tsx`. 탭은 4개 고정이라 FAB 로 넣는다.
+  56×56 `rounded-pill bg-accent` + `shadow-fab`, 하단 탭 위 16px / 우측 16px.
+  앱 컨테이너가 `max-w-[480px]` 가운데 정렬이므로 `fixed` 를 그대로 쓰면 넓은 화면에서 창 끝에 붙는다 —
+  같은 폭의 `pointer-events-none` 레이어를 깔고 그 안에서 오른쪽 정렬한다. `/translate` 에서는 렌더하지 않는다.
+- **방향 토글** — 드롭다운 금지. 버튼 하나에 `한국어 → English` / `English → 한국어` 를 글자로 적고
+  누르면 뒤집는다 (아이콘만으로 방향을 유추하게 두지 않는다).
+- **결과 카드** — 사진(있으면) → 원문 `16px` muted → 번역문 `.t-result` 순서로 쌓는다. 사진 위 오버레이는 없다.
+  아래에 `복사`(누르면 1.5초간 `복사했어요`) 와 accent `크게 보기` 를 반반.
+- **`<BigView />`** — `components/translate/big-view.tsx`. 전체 화면 흰 배경 + `#111` 글자(최대 대비).
+  48px 에서 시작해 넘치면 32px 까지 2px 씩 줄여 맞추고, `resize` 마다 다시 맞춘다(가로 방향 대응).
+  버튼은 하단 `닫기` 하나뿐.
+- **자주 쓰는 문장** — 행 전체가 탭 타깃(`.t-tap`)이고 누르면 곧바로 `<BigView />`. 우측 `X` 는 목록에서 빼기.
+  기본 문장(`is_default`)은 삭제 대신 `hidden=true` — 마이그레이션이 다시 심어도 안 돌아온다.
 
 ---
 
