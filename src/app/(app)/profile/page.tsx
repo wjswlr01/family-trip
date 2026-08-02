@@ -18,11 +18,10 @@ export default async function ProfilePage() {
     .maybeSingle();
 
   if (!profile) {
-    // 이론적으로 signup 이 profiles 를 함께 만들지만, 누락된 경우 안내
     return (
-      <div className="flex flex-col gap-4 px-5 py-6">
-        <h1 className="text-xl font-semibold">프로필을 찾을 수 없습니다</h1>
-        <p className="text-sm text-zinc-500">
+      <div className="flex flex-col gap-4 px-6 py-6">
+        <h1 className="text-title-lg font-semibold text-text">프로필을 찾을 수 없습니다</h1>
+        <p className="text-body-sm text-text-muted">
           관리자에게 문의하거나 다시 가입해 주세요.
         </p>
       </div>
@@ -30,16 +29,17 @@ export default async function ProfilePage() {
   }
 
   return (
-    <div className="flex flex-col gap-6 px-5 py-6">
-      <header className="flex items-center gap-2">
+    <div className="flex flex-col">
+      <header className="sticky top-0 z-10 flex items-center justify-between border-b border-hairline bg-card px-6 py-3">
         <Link
           href="/home"
           aria-label="뒤로가기"
-          className="grid h-9 w-9 place-items-center rounded-full text-zinc-600 hover:bg-zinc-100"
+          className="-ml-2 grid h-11 w-11 place-items-center rounded-full text-text"
         >
-          <ChevronLeft className="h-5 w-5" />
+          <ChevronLeft className="h-6 w-6" strokeWidth={1.5} />
         </Link>
-        <h1 className="text-xl font-semibold">마이페이지</h1>
+        <h1 className="text-title-lg font-semibold text-text">마이페이지</h1>
+        <div className="w-11" />
       </header>
 
       <ProfileEditor

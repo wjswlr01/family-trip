@@ -39,14 +39,12 @@ export default function SignupPage() {
       return;
     }
 
-    // 가입 성공 → 클라이언트에서 로그인 (signInWithPassword 는 anon key 로 OK)
     const supabase = createSupabaseBrowserClient();
     const { error: loginErr } = await supabase.auth.signInWithPassword({
       email: email.trim().toLowerCase(),
       password,
     });
     if (loginErr) {
-      // 가입은 성공했으니 로그인 페이지로 안내
       router.replace('/login');
       return;
     }
@@ -57,38 +55,36 @@ export default function SignupPage() {
   return (
     <div className="flex flex-1 flex-col gap-8">
       <header className="pt-4">
-        <h1 className="text-2xl font-semibold text-zinc-900">가입하기</h1>
-        <p className="mt-1 text-sm text-zinc-500">
-          가족에게 받은 초대 코드가 필요해요
-        </p>
+        <h1 className="text-title-lg font-semibold text-text">가입하기</h1>
+        <p className="mt-1 text-body-sm text-text-muted">가족에게 받은 초대 코드가 필요해요</p>
       </header>
 
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-zinc-600">닉네임</span>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-label font-semibold text-text-muted">닉네임</span>
           <input
             type="text"
             required
             maxLength={20}
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
-            className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-base outline-none focus:border-zinc-400"
+            className="h-13 rounded-button border border-hairline bg-card px-4 py-3 text-body-lg outline-none focus:border-accent"
             placeholder="예: 엄마, 아빠, 재원"
           />
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-zinc-600">이메일</span>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-label font-semibold text-text-muted">이메일</span>
           <input
             type="email"
             autoComplete="email"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-base outline-none focus:border-zinc-400"
+            className="h-13 rounded-button border border-hairline bg-card px-4 py-3 text-body-lg outline-none focus:border-accent"
           />
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-zinc-600">비밀번호 (8자 이상)</span>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-label font-semibold text-text-muted">비밀번호 (8자 이상)</span>
           <input
             type="password"
             autoComplete="new-password"
@@ -96,36 +92,41 @@ export default function SignupPage() {
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-base outline-none focus:border-zinc-400"
+            className="h-13 rounded-button border border-hairline bg-card px-4 py-3 text-body-lg outline-none focus:border-accent"
           />
         </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-zinc-600">초대 코드</span>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-label font-semibold text-text-muted">초대 코드</span>
           <input
             type="text"
             required
             value={inviteCode}
             onChange={(e) => setInviteCode(e.target.value)}
-            className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-base outline-none focus:border-zinc-400"
+            className="h-13 rounded-button border border-hairline bg-card px-4 py-3 text-body-lg outline-none focus:border-accent"
           />
         </label>
 
         {error && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+          <p className="rounded-button bg-danger-subtle px-3 py-2 text-body-sm text-danger-strong">
+            {error}
+          </p>
         )}
 
         <button
           type="submit"
           disabled={pending}
-          className="mt-2 rounded-xl bg-zinc-900 px-4 py-3 text-base font-medium text-white disabled:opacity-60"
+          className="mt-2 h-13 rounded-button bg-accent text-body-lg font-semibold text-white disabled:bg-accent-disabled disabled:text-white"
         >
           {pending ? '가입 중…' : '가입하기'}
         </button>
       </form>
 
-      <p className="mt-auto text-center text-sm text-zinc-500">
+      <p className="mt-auto text-center text-body-sm text-text-muted">
         이미 계정이 있으신가요?{' '}
-        <Link href="/login" className="font-medium text-zinc-900 underline">
+        <Link
+          href="/login"
+          className="font-semibold text-text underline underline-offset-[3px]"
+        >
           로그인
         </Link>
       </p>

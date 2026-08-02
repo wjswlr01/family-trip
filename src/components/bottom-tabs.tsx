@@ -14,33 +14,49 @@ const TABS: Tab[] = [
   { href: '/saved', label: '저장', Icon: Bookmark },
 ];
 
+/**
+ * 하단 탭 — 시안 §"하단 탭":
+ *  - 4탭 (SPEC v1.1 §2 고정), 5번째 탭 절대 추가 금지
+ *  - 높이 84 + 하단 세이프에어리어 22
+ *  - Border-top hairline, bg-card
+ *  - 활성: accent 채색 + 13·600
+ *  - 비활성: text-muted + 14·400
+ */
 export function BottomTabs() {
   const pathname = usePathname();
 
   return (
     <nav
-      className="sticky bottom-0 z-40 mx-auto w-full max-w-[480px] border-t border-zinc-200 bg-white/95 backdrop-blur"
+      className="sticky bottom-0 z-40 w-full max-w-[480px] mx-auto border-t border-hairline bg-card"
       aria-label="주 메뉴"
     >
-      <ul className="grid grid-cols-4">
+      <ul className="grid grid-cols-4 px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+22px)]">
         {TABS.map(({ href, label, Icon }) => {
           const active = pathname === href || pathname.startsWith(href + '/');
           return (
             <li key={href}>
               <Link
                 href={href}
-                className={clsx(
-                  'flex flex-col items-center gap-1 py-2 text-xs',
-                  active ? 'text-zinc-900' : 'text-zinc-400',
-                )}
                 aria-current={active ? 'page' : undefined}
+                className={clsx(
+                  'flex min-h-11 flex-col items-center justify-center gap-1',
+                  active ? 'text-accent' : 'text-text-muted',
+                )}
               >
                 <Icon
                   className="h-6 w-6"
-                  strokeWidth={active ? 2.25 : 1.75}
+                  strokeWidth={1.5}
                   aria-hidden="true"
                 />
-                <span className={active ? 'font-medium' : ''}>{label}</span>
+                <span
+                  className={
+                    active
+                      ? 'text-label font-semibold leading-none'
+                      : 'text-body-sm font-normal leading-none'
+                  }
+                >
+                  {label}
+                </span>
               </Link>
             </li>
           );

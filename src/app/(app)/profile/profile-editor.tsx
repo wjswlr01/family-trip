@@ -2,9 +2,11 @@
 
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import Image from 'next/image';
-import { LogOut, Upload } from 'lucide-react';
+import { Camera, LogOut } from 'lucide-react';
+import clsx from 'clsx';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { Avatar } from '@/components/ui';
+import { PROFILE_COLORS } from '@/lib/palette';
 
 type Props = {
   userEmail: string;
@@ -16,6 +18,13 @@ type Props = {
   };
 };
 
+/**
+ * 시안 07 마이페이지 기반.
+ *  - 큰 아바타 (xl 112) + 개인색 링 + 하단 카메라 배지
+ *  - 닉네임 인풋 (border 활성 시 accent, 우측 카운터)
+ *  - 개인색 팔레트 6칸 (이미 사용 중은 opacity 0.35, 내 것은 outline)
+ *  - 로그아웃은 하단 리스트로
+ */
 export function ProfileEditor({ userEmail, profile }: Props) {
   const router = useRouter();
   const supabase = createSupabaseBrowserClient();
@@ -28,7 +37,8 @@ export function ProfileEditor({ userEmail, profile }: Props) {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
 
-  const initial = nickname.trim().slice(0, 1) || '?';
+  const nicknameLen = nickname.length;
+  const nicknameDirty = nickname.trim() !== profile.nickname;
 
   async function onSaveNickname(e: React.FormEvent) {
     e.preventDefault();
@@ -106,45 +116,25 @@ export function ProfileEditor({ userEmail, profile }: Props) {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      {/* 아바타 + 색상 */}
-      <section className="flex items-center gap-4">
-        <div
-          className="relative grid h-20 w-20 place-items-center overflow-hidden rounded-full text-2xl font-semibold text-white"
-          style={{ backgroundColor: profile.color }}
-        >
-          {avatarUrl ? (
-            <Image
-              src={avatarUrl}
-              alt="프로필 사진"
-              fill
-              sizes="80px"
-              className="object-cover"
-              unoptimized
-            />
-          ) : (
-            <span>{initial}</span>
-          )}
-        </div>
-        <div className="flex flex-col gap-1">
-          <p className="text-sm text-zinc-500">{userEmail}</p>
-          <div className="flex items-center gap-2 text-xs text-zinc-500">
-            개인색
-            <span
-              aria-label={`개인색 ${profile.color}`}
-              className="inline-block h-4 w-4 rounded-full border border-zinc-200"
-              style={{ backgroundColor: profile.color }}
-            />
-            <span className="font-mono">{profile.color}</span>
-          </div>
+    <div className="flex flex-col gap-5 px-6 py-6">
+      {/* 아바타 */}
+      <section className="flex flex-col items-center gap-3">
+        <div className="relative">
+          <Avatar
+            nickname={nickname}
+            color={profile.color}
+            avatarUrl={avatarUrl}
+            size="xl"
+            ringed
+          />
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
             disabled={uploading}
-            className="mt-1 inline-flex w-fit items-center gap-1 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs text-zinc-700 disabled:opacity-60"
+            aria-label="프로필 사진 변경"
+            className="absolute -bottom-1 -right-1 grid h-9 w-9 place-items-center rounded-full border border-hairline bg-card text-text disabled:opacity-60"
           >
-            <Upload className="h-3.5 w-3.5" />
-            {uploading ? '업로드 중…' : '사진 변경'}
+            <Camera className="h-5 w-5" strokeWidth={1.5} />
           </button>
           <input
             ref={fileRef}
@@ -154,36 +144,71 @@ export function ProfileEditor({ userEmail, profile }: Props) {
             onChange={onPickFile}
           />
         </div>
+        <div className="text-body-sm text-text-muted">{userEmail}</div>
       </section>
 
-      {/* 닉네임 편집 */}
+      {/* 닉네임 */}
       <form onSubmit={onSaveNickname} className="flex flex-col gap-2">
-        <label className="text-sm text-zinc-600">닉네임</label>
-        <div className="flex gap-2">
+        <label className="text-label font-semibold text-text-muted">닉네임</label>
+        <div
+          className={clsx(
+            'flex h-13 items-center justify-between rounded-button border bg-card px-3.5',
+            nicknameDirty ? 'border-accent' : 'border-hairline',
+          )}
+        >
           <input
             type="text"
             value={nickname}
             maxLength={20}
             onChange={(e) => setNickname(e.target.value)}
-            className="flex-1 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-base outline-none focus:border-zinc-400"
+            className="flex-1 bg-transparent text-body outline-none"
           />
+          <span className="text-body-sm text-text-muted tabular">{nicknameLen} / 20</span>
+        </div>
+        <p className="text-body-sm text-text-muted">일정과 댓글에 이 이름으로 표시됩니다</p>
+        {nicknameDirty && (
           <button
             type="submit"
-            disabled={saving || nickname.trim() === profile.nickname}
-            className="rounded-xl bg-zinc-900 px-4 py-3 text-sm font-medium text-white disabled:opacity-40"
+            disabled={saving}
+            className="mt-1 h-11 rounded-button bg-accent text-body font-semibold text-white disabled:bg-accent-disabled"
           >
-            {saving ? '저장 중…' : '저장'}
+            {saving ? '저장 중…' : '닉네임 저장'}
           </button>
-        </div>
+        )}
       </form>
+
+      {/* 개인색 (읽기 전용 표시 — 현재는 가입 시 자동 배정, 변경은 후속 phase) */}
+      <section className="flex flex-col gap-2.5">
+        <div className="text-label font-semibold text-text-muted">내 색상</div>
+        <div className="flex flex-col gap-3.5 rounded-card bg-card p-4">
+          <div className="flex flex-wrap gap-3">
+            {PROFILE_COLORS.map((c) => {
+              const isMine = c.toUpperCase() === profile.color.toUpperCase();
+              return (
+                <div
+                  key={c}
+                  aria-label={isMine ? `내 색상 ${c}` : `다른 가족 색상 ${c}`}
+                  className={clsx(
+                    'h-11 w-11 rounded-full',
+                    isMine ? 'ring-2 ring-text ring-offset-2 ring-offset-card' : 'opacity-35',
+                  )}
+                  style={{ backgroundColor: c }}
+                />
+              );
+            })}
+          </div>
+          <p className="text-body-sm text-text-muted">
+            내 색상은 아바타 · 댓글 · 지도 마커에 함께 적용됩니다.
+          </p>
+        </div>
+      </section>
 
       {(message || error) && (
         <div
-          className={
-            error
-              ? 'rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700'
-              : 'rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700'
-          }
+          className={clsx(
+            'rounded-button px-3 py-2 text-body-sm',
+            error ? 'bg-danger-subtle text-danger-strong' : 'bg-success-subtle text-success-strong',
+          )}
         >
           {error ?? message}
         </div>
@@ -192,9 +217,9 @@ export function ProfileEditor({ userEmail, profile }: Props) {
       <button
         type="button"
         onClick={onLogout}
-        className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-700"
+        className="mt-2 flex h-13 items-center justify-center gap-2 rounded-button border border-hairline bg-card text-body font-semibold text-text-muted"
       >
-        <LogOut className="h-4 w-4" />
+        <LogOut className="h-5 w-5" strokeWidth={1.5} />
         로그아웃
       </button>
     </div>

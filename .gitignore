@@ -37,6 +37,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# design source bundle (imported from Claude Design; not part of build)
+/tmp
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
