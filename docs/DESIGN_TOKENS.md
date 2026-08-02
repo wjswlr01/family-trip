@@ -197,7 +197,19 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 | `children` | ReactNode |
 | `footer?` | ReactNode |
 
-### 7.7 `<BottomTabs />` (재작성)
+### 7.7 `<TransitSegment />` (Phase 4)
+타임라인 카드 사이의 이동 구간. `components/itinerary/transit-segment.tsx`.
+수단 아이콘(`drive=Car`, `transit=TrainFront`, `walk=Footprints`, 페리 포함 시 `Ship`) + `caption` 12·400 muted
+로 `"차량 12분 · 5.4km"`. 탭하면 수단이 차량→대중교통→도보로 순환하며 `mode_override` 로 저장된다.
+배지: `예상`(warning-subtle, 여행일 시간표 미공개) / `직접 지정`(mute).
+
+### 7.8 지도 탭 (Phase 4)
+`app/(app)/map/map-tab.tsx`. 마커는 `--color-accent` 원 + 흰 순번 라벨.
+폴리라인은 전부 `--color-accent` 이고 **선 스타일로만** 수단을 구분한다 (SPEC §3.4):
+차량 실선 / 대중교통 16px 간격 점선 / 도보 8px 간격 짧은 점선. 하단에 같은 스타일의 범례를 둔다.
+Canvas API 에는 Tailwind 클래스를 못 쓰므로 `getComputedStyle` 로 토큰 값을 읽는다 (hex 하드코딩 금지 유지).
+
+### 7.9 `<BottomTabs />` (재작성)
 4탭 고정. 활성 라벨 13·600 accent, 비활성 14·400 muted. 높이 84 + 세이프에어리어 22.
 
 ---

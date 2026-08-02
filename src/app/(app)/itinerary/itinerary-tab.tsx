@@ -3,10 +3,15 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { DayChip } from '@/components/ui';
 import { TimelineRow } from '@/components/itinerary/timeline-row';
-import { TransitPlaceholder } from '@/components/itinerary/transit-placeholder';
+import { TransitSegment } from '@/components/itinerary/transit-segment';
 import { ItineraryItemSheet } from '@/components/itinerary/item-sheet';
 import { tripDays, useCurrentTrip } from '@/lib/hooks/use-current-trip';
 import { useDayNotes } from '@/lib/hooks/use-day-notes';
+import {
+  useDayRoutes,
+  useToggleSegmentMode,
+  type DaySegment,
+} from '@/lib/hooks/use-day-routes';
 import {
   useDeleteItineraryItem,
   useItinerary,
@@ -24,6 +29,9 @@ export function ItineraryTab() {
 
   const days = trip ? tripDays(trip) : [];
   const [dayNo, setDayNo] = useState(0);
+
+  const { segments, retry: retryRoutes, cacheError } = useDayRoutes(trip, dayNo);
+  const toggleMode = useToggleSegmentMode();
 
   // Day 가 10개라 390px 화면을 넘긴다 — 선택된 칩을 항상 보이도록 스크롤.
   const chipRefs = useRef(new Map<number, HTMLButtonElement>());
@@ -53,6 +61,22 @@ export function ItineraryTab() {
       setEditing(null);
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : '일정 수정 실패');
+    }
+  }
+
+  async function onToggleMode(seg: DaySegment) {
+    if (!trip) return;
+    setErrorMsg(null);
+    try {
+      await toggleMode.mutateAsync({
+        trip_id: trip.id,
+        day_no: dayNo,
+        from_item_id: seg.fromItem.id,
+        to_item_id: seg.toItem.id,
+        mode: seg.mode,
+      });
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : '이동수단 변경 실패');
     }
   }
 
@@ -133,11 +157,27 @@ export function ItineraryTab() {
                 isLast={i === items.length - 1}
                 onClick={() => setEditing(it)}
               />
-              {i < items.length - 1 && <TransitPlaceholder />}
+              {segments[i] && (
+                <TransitSegment
+                  segment={segments[i]}
+                  onToggle={() => onToggleMode(segments[i])}
+                  onRetry={retryRoutes}
+                  toggling={
+                    toggleMode.isPending &&
+                    toggleMode.variables?.from_item_id === segments[i].fromItem.id
+                  }
+                />
+              )}
             </Fragment>
           ))
         )}
       </div>
+
+      {cacheError && (
+        <div className="mx-6 mb-4 rounded-button bg-warning-subtle px-3 py-2 text-body-sm text-warning-strong">
+          이동 정보를 계산할 수 없어요 — route_segments 조회 실패 ({cacheError})
+        </div>
+      )}
 
       {errorMsg && (
         <div className="mx-6 mb-4 rounded-button bg-danger-subtle px-3 py-2 text-body-sm text-danger-strong">
