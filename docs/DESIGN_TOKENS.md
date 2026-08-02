@@ -56,15 +56,7 @@ UI 색상표와 절대 재사용하지 않는다 (아바타·댓글·지도 마�
 | `--color-member-aunt` | `#B45309` | 이모 |
 | `--color-member-spare` | `#2F7FBF` | 여분 |
 
-> ⚠️ **런타임 팔레트와의 차이**: 현재 `src/lib/palette.ts` 의 `PROFILE_COLORS`
-> (SPEC v1.1 §3.1 초기값) 는 위 시안 팔레트와 다르다.
-> `PROFILE_COLORS` 는 `/api/signup` 에서 색상 자동 배정에 쓰이며, 기존 가입 계정의
-> `profiles.color` 값과 정합성을 유지하기 위해 **이 브랜치에서는 수정하지 않았다.**
-> 시안 팔레트로 마이그레이션하려면 별도 Phase 에서:
-> (a) `PROFILE_COLORS` 를 시안 값으로 교체,
-> (b) 기존 프로필의 `color` 컬럼을 최근접 시안 색으로 매핑하는 SQL 마이그레이션,
-> 두 가지를 함께 처리해야 한다.
-> Avatar 컴포넌트는 `color` 를 prop 으로 받으므로 개별 프로필 색이 무엇이든 정상 렌더된다.
+✅ **런타임과 통일됨**: `src/lib/palette.ts` 의 `PROFILE_COLORS` 도 위와 동일한 순서·값으로 유지한다 (`/api/signup` 이 신규 가입자 색 배정에 사용). 기존 프로필의 `profiles.color` 컬럼은 마이그레이션 없이 그대로 두었으므로 (테스트 계정 한정), 옛 SPEC v1.0 팔레트로 저장된 계정은 이 6색 중 어느 것과도 매칭되지 않아 마이페이지 팔레트에서 "내 색" 하이라이트가 표시되지 않는다 — Avatar 자체는 `color` prop 으로 렌더되어 정상 동작한다. 실사용 계정을 만들 때부터는 문제되지 않는다.
 
 ---
 
@@ -215,7 +207,7 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 | 항목 | SPEC v1.1 | Claude Design 시안 | 이 브랜치의 채택안 |
 |---|---|---|---|
 | 4번째 하단 탭 | **저장** | 마이 (마이페이지) | **저장** 유지 (SPEC 우선). 마이페이지는 홈 아바타 아이콘으로 접근. 시안의 시각 스타일만 채택. |
-| 개인색 팔레트 (6색) | `#378ADD, #1D9E75, #D85A30, #7F77DD, #BA7517, #D4537E` | `#D9772B, #C0496F, #6B5BD2, #1D9E75, #B45309, #2F7FBF` | CSS 토큰 (`--color-member-*`) 은 **시안값**. `src/lib/palette.ts` 의 런타임 `PROFILE_COLORS` 는 **SPEC 값 유지** (기존 프로필과의 정합성). §1.5 각주 참고. |
+| 개인색 팔레트 (6색) | (v1.0) `#378ADD, #1D9E75, #D85A30, #7F77DD, #BA7517, #D4537E` | `#D9772B, #C0496F, #6B5BD2, #1D9E75, #B45309, #2F7FBF` | **시안값으로 통일.** CSS 토큰 (`--color-member-*`) 과 런타임 `src/lib/palette.ts` 의 `PROFILE_COLORS` 모두 시안 6색. SPEC.md §3.1 도 시안값으로 갱신됨. 옛 SPEC 팔레트로 저장된 테스트 계정은 마이페이지에서 "내 색" 하이라이트가 안 뜨지만 아바타 자체는 그 색으로 정상 렌더됨 (실사용 계정부터는 문제되지 않음). |
 | 하단 탭 스타일 | 미정 | 84h + safe-area, 활성 accent | 시안값 채택 |
 | Pretendard | 미명시 | CDN import | CDN import 채택 |
 
