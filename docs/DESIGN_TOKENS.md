@@ -19,7 +19,9 @@ Tailwind v4 가 `--color-*`, `--text-*`, `--radius-*`, `--font-*`, `--shadow-*` 
 | `--color-hairline` | `#EBEBEB` | `border-hairline` | 얇은 구분선·카드 테두리 |
 | `--color-divider` | `#F7F7F7` | `border-divider` | 카드 내부의 훨씬 얇은 구분선 |
 | `--color-scrim` | `rgba(30,29,26,0.42)` | `bg-scrim` | 바텀시트 뒤 딤 |
+| `--color-cover-scrim` | `rgba(15,14,12,0.72)` | `from-cover-scrim` | 홈 커버 사진 위 그라데이션 (흰 글씨 가독성) |
 | `--color-map-base` | `#EBEBEB` | `bg-map-base` | 지도 캔버스 기본 |
+| `--color-contrast` | `#111111` | `bg-contrast` / `text-contrast` | 번역 "크게 보기" 전용 최대 명도차 |
 
 ### 1.2 텍스트
 | 토큰 | 값 | 유틸 | 용도 |
@@ -101,6 +103,15 @@ Tailwind 기본 스케일 (`4/8/12/16/20/24 = p-1/p-2/p-3/p-4/p-5/p-6`) 을 그�
 | `--spacing-tap` | 44px | `min-h-tap` |
 | `--spacing-tap-translate` | 56px | 번역 화면 전용 (`.t-tap` 클래스) |
 
+**앱 컨테이너 폭**
+| 토큰 | 값 | 유틸 |
+|---|---|---|
+| `--container-app` | 480px | `max-w-app` |
+
+앱은 이 폭으로 가운데 정렬한다. `fixed` 로 화면 하단·상단에 붙이는 요소
+(하단 탭, 코멘트 입력창, 번역 FAB, 바텀시트) 도 같은 폭을 써야 넓은 화면에서
+창 끝으로 밀려나지 않는다.
+
 ---
 
 ## 4. Radius
@@ -137,8 +148,17 @@ Tailwind 기본 스케일 (`4/8/12/16/20/24 = p-1/p-2/p-3/p-4/p-5/p-6`) 을 그�
 | `.translate-scope` 본문 | 18px / 1.55 |
 | `.translate-scope .t-result` | 24px / 1.45 / 600 |
 | `.translate-scope .t-tap` | `min-height: 56px` |
+| `.translate-scope .t-lg` | 19px |
+| `.translate-scope .t-md` | 17px |
+| `.translate-scope .t-sm` | 16px |
+| `.translate-scope .t-xs` | 15px |
+| `.translate-scope input, textarea` | 18px (iOS 확대 방지 규칙이 상속을 끊어서 재지정) |
 
 전역 스케일과 충돌 시 이 규칙이 **우선한다** (SPEC §8.4 요구).
+
+기본 18px 는 상속으로 받으므로 본문 요소에는 클래스를 붙이지 않는다.
+번역 화면 JSX 에 `text-[19px]` 같은 임의 값을 쓰지 말고 위 4단계만 쓴다 —
+큰 글씨 규칙이 예외인 것은 맞지만, 그 예외도 한 곳에 모여 있어야 한다.
 
 ---
 
@@ -302,24 +322,44 @@ Canvas API 에는 Tailwind 클래스를 못 쓰므로 `getComputedStyle` 로 토
   직접 적은 항목은 탭하면 수정 시트가 열린다. 금액 미입력은 muted `미정`.
 - **`<BudgetItemSheet />`** — `components/budget/budget-item-sheet.tsx`. 분류 칩 7개 → 항목 → 금액+`<CurrencyToggle />`
   → 일차(`여행 전체` + Day 칩) → 메모. 편집 모드에서만 삭제 버튼. 레이아웃은 `<BookingSheet />` 와 동일 규칙.
-- **홈 요약 카드** — 탭이 4개로 고정이라 예산은 홈에서 들어간다. `Wallet` 타일 + 총액(AUD + 원화) +
-  `1인당 … · 미정 N건` + `ChevronRight`.
+- **홈 요약 카드** — 탭이 4개로 고정이라 예산은 홈에서 들어간다. `Wallet` 타일 + `예산` + 총액(AUD) +
+  `1인당 …` + `ChevronRight` 한 줄. 원화 환산·미정 건수 같은 내역은 `/budget` 에서만 본다
+  (홈은 훑어보는 화면이라 숫자를 두 개까지만 얹는다).
 
 ### 7.13 번역 `/translate` · `<TranslateFab />` (Phase 7)
 부모님(60~70대)이 주 사용자다. 이 화면만은 전역 타입 스케일 대신 §6 `.translate-scope` 를 쓴다.
 - **`<TranslateFab />`** — `components/translate-fab.tsx`. 탭은 4개 고정이라 FAB 로 넣는다.
   56×56 `rounded-pill bg-accent` + `shadow-fab`, 하단 탭 위 16px / 우측 16px.
-  앱 컨테이너가 `max-w-[480px]` 가운데 정렬이므로 `fixed` 를 그대로 쓰면 넓은 화면에서 창 끝에 붙는다 —
+  앱 컨테이너가 `max-w-app` 가운데 정렬이므로 `fixed` 를 그대로 쓰면 넓은 화면에서 창 끝에 붙는다 —
   같은 폭의 `pointer-events-none` 레이어를 깔고 그 안에서 오른쪽 정렬한다. `/translate` 에서는 렌더하지 않는다.
 - **방향 토글** — 드롭다운 금지. 버튼 하나에 `한국어 → English` / `English → 한국어` 를 글자로 적고
   누르면 뒤집는다 (아이콘만으로 방향을 유추하게 두지 않는다).
-- **결과 카드** — 사진(있으면) → 원문 `16px` muted → 번역문 `.t-result` 순서로 쌓는다. 사진 위 오버레이는 없다.
+- **결과 카드** — 사진(있으면) → 원문 `.t-sm` muted → 번역문 `.t-result` 순서로 쌓는다. 사진 위 오버레이는 없다.
   아래에 `복사`(누르면 1.5초간 `복사했어요`) 와 accent `크게 보기` 를 반반.
-- **`<BigView />`** — `components/translate/big-view.tsx`. 전체 화면 흰 배경 + `#111` 글자(최대 대비).
+- **`<BigView />`** — `components/translate/big-view.tsx`. 전체 화면 `bg-card` + `text-contrast` (최대 대비).
   48px 에서 시작해 넘치면 32px 까지 2px 씩 줄여 맞추고, `resize` 마다 다시 맞춘다(가로 방향 대응).
   버튼은 하단 `닫기` 하나뿐.
 - **자주 쓰는 문장** — 행 전체가 탭 타깃(`.t-tap`)이고 누르면 곧바로 `<BigView />`. 우측 `X` 는 목록에서 빼기.
   기본 문장(`is_default`)은 삭제 대신 `hidden=true` — 마이그레이션이 다시 심어도 안 돌아온다.
+
+### 7.14 홈 탭 조립 · 여행 설정 (Phase 5 마감)
+홈은 **보는 화면**이다. 설정·편집 컨트롤은 얹지 않고 커버의 톱니로 넘긴다.
+순서: 커버 → 가족 아바타 줄 → 다음 일정 → 예약함 → 예산 요약.
+- **`<TripCover />`** — `app/(app)/home/trip-cover.tsx`. `aspect-4/3` full-bleed
+  (좌우 여백 없음 — 그래서 홈 컨테이너는 패딩을 갖지 않고 각 섹션이 `px-6` 을 가진다).
+  하단 절반에 `bg-linear-to-t from-cover-scrim` 스크림을 깔고 그 위에 D-day 배지 · 여행 제목
+  (`text-display`) · 날짜 범위를 흰 글씨로 얹는다. 사진 얼굴이 어두워지지 않게 스크림은 하단 절반만.
+  커버 전체가 사진 교체 탭 타깃(`z-10`)이고, 우측 상단 카메라·톱니 버튼이 그 위(`z-20`)에 뜬다
+  (버튼 중첩을 피하려고 형제 요소로 겹친다). 커버가 없으면 업로드 유도 placeholder 를 띄우고
+  제목 블록은 이미지 아래에 `text-title-lg text-text` 로 내려 쓴다.
+  업로드는 Storage `covers` (public) → `getPublicUrl` → `trips.cover_url`.
+- **D-day** — `tripDday()` (`lib/hooks/use-current-trip.ts`): 출발 전 `D-142`, 여행 중 `Day N`, 끝나면 `여행 완료`.
+- **가족 아바타 줄** — `<Avatar size="lg" />` + 닉네임. 내 아바타만 `ringed` 이고 `/profile` 로 간다
+  (기존 홈 헤더의 프로필 아이콘을 대체).
+- **다음 일정** — 아직 지나지 않은 첫 일정이 속한 Day 를 앞에서 3개. 일정 시각은 현지 벽시계라
+  한국에서 볼 때 기준이 조금 어긋나지만 미리보기라 감수한다 (정확한 순서는 일정 탭).
+- **여행 설정 `/trip-settings`** — 여행 단위 값을 두는 곳. 마이페이지가 "나" 라면 여기는 "이 여행".
+  여행 인원 스테퍼가 홈에서 여기로 옮겨왔다 (예산 계산에는 계속 쓰이므로 값은 그대로 유지).
 
 ---
 

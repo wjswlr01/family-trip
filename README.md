@@ -240,5 +240,7 @@ Vercel 은 DB 를 건드리지 않는다. Supabase SQL Editor 에서 `supabase/m
 - [x] **Phase 3** — 저장 탭(Places 검색·저장), 일정 배치 바텀시트, 타임라인
 - [x] **Phase 4** — 자동 동선(Routes + 렌트카 기간 기반 수단 + 캐싱), 지도 탭
 - [x] **Phase 5** — 예약함(CRUD·링크·PDF), 홈 탭 조립
+      (홈 조립은 Phase 5 당시 예약함까지만 되어 있었고, 커버·D-day·아바타 줄·다음 일정은
+      `design-pass-2` 에서 마감했다)
 - [x] **Phase 6** — 장소 상세(`/places/[id]`), 가족 코멘트, Vercel 배포 가이드
 - [ ] Phase 7 — 번역 (텍스트 → 즐겨찾기 → 이미지). 우하단 FAB, 부모님 사용성 최우선. 자세한 스펙: [`docs/SPEC.md` §8](docs/SPEC.md#8-phase-7--번역-기능)

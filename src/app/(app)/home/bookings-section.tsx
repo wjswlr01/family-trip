@@ -98,7 +98,7 @@ export function BookingsSection({ userId }: { userId: string }) {
   }
 
   return (
-    <section className="flex flex-col">
+    <section className="flex flex-col px-6">
       <div className="flex items-center justify-between">
         <h2 className="text-h3 font-semibold text-text">예약함</h2>
         <button

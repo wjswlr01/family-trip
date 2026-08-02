@@ -34,7 +34,7 @@ export function useCurrentTrip() {
   });
 }
 
-type TripPatch = Partial<Pick<Trip, 'member_count' | 'krw_per_aud'>>;
+type TripPatch = Partial<Pick<Trip, 'member_count' | 'krw_per_aud' | 'cover_url'>>;
 
 export function useUpdateTrip() {
   const qc = useQueryClient();
@@ -57,6 +57,26 @@ export function useUpdateTrip() {
       qc.invalidateQueries({ queryKey: ['current-trip'] });
     },
   });
+}
+
+/** 커버에 얹는 한 줄. 출발 전이면 D-142, 여행 중이면 Day N, 끝났으면 여행 완료. */
+export function tripDday(trip: Trip, today: Date = new Date()): string {
+  const start = parseDate(trip.start_date);
+  const end = parseDate(trip.end_date);
+  const t = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const days = (a: Date, b: Date) => Math.round((a.getTime() - b.getTime()) / 86_400_000);
+  if (t < start) return `D-${days(start, t)}`;
+  if (t > end) return '여행 완료';
+  return `Day ${days(t, start)}`;
+}
+
+/** "2026.12.23 – 2027.1.1" */
+export function tripDateRange(trip: Trip): string {
+  const f = (iso: string) => {
+    const d = parseDate(iso);
+    return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
+  };
+  return `${f(trip.start_date)} – ${f(trip.end_date)}`;
 }
 
 /** trip 의 Day N 목록. Day 0 = start_date(출국일). */

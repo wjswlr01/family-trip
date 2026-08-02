@@ -26,7 +26,7 @@ export function DayChip({ day, dateLabel, active = false, onClick, ref }: Props)
       className={clsx(
         'flex h-11 flex-none flex-col items-center justify-center px-6 transition-colors',
         active
-          ? 'rounded-[10px] bg-accent text-white'
+          ? 'rounded-button bg-accent text-white'
           : 'rounded-card bg-card text-text border border-hairline',
       )}
       aria-pressed={active}

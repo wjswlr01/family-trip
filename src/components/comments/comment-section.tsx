@@ -97,7 +97,7 @@ export function CommentSection({ placeId, tripId, userId }: Props) {
 
       <form
         onSubmit={onSubmit}
-        className="fixed inset-x-0 bottom-[var(--spacing-tabbar)] z-30 mx-auto flex w-full max-w-[480px] items-center gap-2 border-t border-hairline bg-card px-6 py-2.5"
+        className="fixed inset-x-0 bottom-[var(--spacing-tabbar)] z-30 mx-auto flex w-full max-w-app items-center gap-2 border-t border-hairline bg-card px-6 py-2.5"
       >
         <input
           type="text"
@@ -138,7 +138,7 @@ function Bubble({
       {!mine && (
         <Avatar
           nickname={author?.nickname ?? '?'}
-          color={author?.color ?? '#717171'}
+          color={author?.color ?? 'var(--color-text-muted)'}
           avatarUrl={author?.avatar_url}
           size="md"
           className="mt-4 flex-none"

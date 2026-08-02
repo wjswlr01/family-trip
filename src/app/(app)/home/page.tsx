@@ -1,50 +1,28 @@
-import Link from 'next/link';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { Avatar } from '@/components/ui';
 import { BookingsSection } from './bookings-section';
 import { BudgetSection } from './budget-section';
-import { MemberCountRow } from './member-count-row';
+import { FamilyRow, type FamilyMember } from './family-row';
+import { NextSchedule } from './next-schedule';
+import { TripCover } from './trip-cover';
 
 export default async function HomePage() {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const { data: profile } = await supabase
+  const { data: members } = await supabase
     .from('profiles')
-    .select('nickname, color, avatar_url')
-    .eq('id', user!.id)
-    .maybeSingle();
+    .select('id, nickname, color, avatar_url')
+    .order('created_at', { ascending: true });
 
-  const nickname = profile?.nickname ?? '가족';
-  const color = profile?.color ?? '#378ADD';
-
+  // 커버가 full-bleed 라서 좌우 여백은 컨테이너가 아니라 각 섹션이 가진다.
   return (
-    <div className="flex flex-col gap-5 px-6 py-6">
-      <header className="flex items-center justify-between">
-        <div>
-          <p className="text-caption text-text-muted">환영합니다</p>
-          <h1 className="text-title-lg font-semibold text-text">{nickname} 님</h1>
-        </div>
-        <Link href="/profile" aria-label="내 프로필">
-          <Avatar
-            nickname={nickname}
-            color={color}
-            avatarUrl={profile?.avatar_url}
-            size="lg"
-          />
-        </Link>
-      </header>
-
-      <MemberCountRow />
-
-      <BudgetSection />
-
+    <div className="flex flex-col gap-5 pb-6">
+      <TripCover />
+      <FamilyRow members={(members ?? []) as FamilyMember[]} myId={user!.id} />
+      <NextSchedule />
       <BookingsSection userId={user!.id} />
-
-      <section className="rounded-card border border-dashed border-hairline bg-card p-5 text-center text-body-sm text-text-muted">
-        Phase 5 에서 여행 커버 · D-day · 가족 아바타 · 오늘/다음 일정이 조립됩니다.
-      </section>
+      <BudgetSection />
     </div>
   );
 }

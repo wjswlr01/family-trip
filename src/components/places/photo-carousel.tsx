@@ -28,7 +28,7 @@ export function PhotoCarousel({ photoRefs, alt, category, coords }: Props) {
   if (photoRefs.length === 0) {
     if (coords && !mapFailed) {
       return (
-        <div className="relative aspect-[4/3] w-full bg-hairline">
+        <div className="relative aspect-4/3 w-full bg-hairline">
           <Image
             src={staticMapUrl(coords.lat, coords.lng)}
             alt={`${alt} 위치 지도`}
@@ -45,7 +45,7 @@ export function PhotoCarousel({ photoRefs, alt, category, coords }: Props) {
       );
     }
     return (
-      <div className="grid aspect-[4/3] w-full place-items-center bg-hairline text-text-muted">
+      <div className="grid aspect-4/3 w-full place-items-center bg-hairline text-text-muted">
         <Icon className="h-10 w-10" strokeWidth={1.5} />
       </div>
     );
@@ -54,7 +54,7 @@ export function PhotoCarousel({ photoRefs, alt, category, coords }: Props) {
   return (
     <div className="relative">
       <div
-        className="no-scrollbar flex aspect-[4/3] w-full snap-x snap-mandatory overflow-x-auto"
+        className="no-scrollbar flex aspect-4/3 w-full snap-x snap-mandatory overflow-x-auto"
         onScroll={(e) => {
           const el = e.currentTarget;
           const next = Math.round(el.scrollLeft / el.clientWidth);
@@ -83,7 +83,7 @@ export function PhotoCarousel({ photoRefs, alt, category, coords }: Props) {
               key={ref}
               className={clsx(
                 'h-1.5 rounded-pill transition-all',
-                i === index ? 'w-4 bg-white' : 'w-1.5 bg-white/60',
+                i === index ? 'w-4 bg-card' : 'w-1.5 bg-card/60',
               )}
             />
           ))}

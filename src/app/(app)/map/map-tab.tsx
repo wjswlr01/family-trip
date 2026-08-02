@@ -151,13 +151,18 @@ export function MapTab() {
         position,
         title: it.place.name,
         zIndex: 10,
-        label: { text: String(i + 1), color: '#FFFFFF', fontSize: '12px', fontWeight: '600' },
+        label: {
+          text: String(i + 1),
+          color: cssVar('--color-card'),
+          fontSize: '12px',
+          fontWeight: '600',
+        },
         icon: {
           path: libs.SymbolPath.CIRCLE,
           scale: 13,
           fillColor: cssVar('--color-accent'),
           fillOpacity: 1,
-          strokeColor: '#FFFFFF',
+          strokeColor: cssVar('--color-card'),
           strokeWeight: 2,
         },
       });
@@ -414,7 +419,7 @@ function strokeFor(mode: TravelMode): google.maps.PolylineOptions {
   };
 }
 
-/** 캔버스 API 에는 Tailwind 클래스를 쓸 수 없어 토큰 값을 직접 읽는다. */
+/** 구글 지도 오버레이에는 Tailwind 클래스를 쓸 수 없어 @theme 토큰 값을 직접 읽는다. */
 function cssVar(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#378ADD';
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }

@@ -170,7 +170,7 @@ function Row({
 
       <Avatar
         nickname={item.author?.nickname ?? '?'}
-        color={item.author?.color ?? '#717171'}
+        color={item.author?.color ?? 'var(--color-text-muted)'}
         avatarUrl={item.author?.avatar_url}
         size="sm"
         className="flex-none"

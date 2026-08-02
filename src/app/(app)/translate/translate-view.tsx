@@ -175,7 +175,7 @@ export function TranslateView({ userId }: { userId: string }) {
         >
           <ChevronLeft className="h-7 w-7" strokeWidth={1.5} />
         </button>
-        <h1 className="min-w-0 flex-1 truncate pr-3 text-[19px] font-semibold text-text">번역</h1>
+        <h1 className="min-w-0 flex-1 truncate pr-3 t-lg font-semibold text-text">번역</h1>
       </header>
 
       {/* 방향 토글 — 드롭다운 대신 버튼 하나. 지금 방향을 글로 그대로 적는다. */}
@@ -184,7 +184,7 @@ export function TranslateView({ userId }: { userId: string }) {
           type="button"
           onClick={() => setDirection((d) => (d === 'ko-en' ? 'en-ko' : 'ko-en'))}
           aria-label={`번역 방향 바꾸기 (지금: ${DIRECTION_LABEL[direction]})`}
-          className="t-tap flex w-full items-center justify-center gap-3 rounded-button border border-hairline bg-card text-[19px] font-semibold text-text"
+          className="t-tap flex w-full items-center justify-center gap-3 rounded-button border border-hairline bg-card t-lg font-semibold text-text"
         >
           {DIRECTION_LABEL[direction]}
           <ArrowLeftRight className="h-5 w-5 text-accent" strokeWidth={2} />
@@ -198,7 +198,7 @@ export function TranslateView({ userId }: { userId: string }) {
           rows={3}
           maxLength={2000}
           placeholder={direction === 'ko-en' ? '한국어로 적으세요' : 'Type in English'}
-          className="w-full resize-none rounded-card border border-hairline bg-card p-4 text-[18px] leading-relaxed text-text outline-none focus:border-accent"
+          className="w-full resize-none rounded-card border border-hairline bg-card p-4 leading-relaxed text-text outline-none focus:border-accent"
         />
       </div>
 
@@ -207,7 +207,7 @@ export function TranslateView({ userId }: { userId: string }) {
           type="button"
           onClick={onTranslate}
           disabled={busy || text.trim().length === 0}
-          className="t-tap flex-1 rounded-button bg-accent text-[18px] font-semibold text-white disabled:bg-accent-disabled"
+          className="t-tap flex-1 rounded-button bg-accent font-semibold text-white disabled:bg-accent-disabled"
         >
           {busy ? '번역 중…' : '번역하기'}
         </button>
@@ -215,7 +215,7 @@ export function TranslateView({ userId }: { userId: string }) {
           type="button"
           onClick={() => fileRef.current?.click()}
           disabled={busy}
-          className="t-tap flex flex-1 items-center justify-center gap-2 rounded-button border border-hairline bg-card text-[18px] font-semibold text-text disabled:text-text-disabled"
+          className="t-tap flex flex-1 items-center justify-center gap-2 rounded-button border border-hairline bg-card font-semibold text-text disabled:text-text-disabled"
         >
           <Camera className="h-6 w-6" strokeWidth={1.5} />
           사진으로 번역
@@ -236,12 +236,12 @@ export function TranslateView({ userId }: { userId: string }) {
 
       {errorMsg && (
         <div className="mx-5 mt-3 flex flex-col gap-2 rounded-card bg-danger-subtle p-4">
-          <p className="text-[17px] font-semibold text-danger-strong">{errorMsg}</p>
+          <p className="t-md font-semibold text-danger-strong">{errorMsg}</p>
           <a
             href={googleTranslateUrl(fallbackText || text, direction)}
             target="_blank"
             rel="noreferrer"
-            className="t-tap flex items-center justify-center gap-2 rounded-button bg-card text-[17px] font-semibold text-text"
+            className="t-tap flex items-center justify-center gap-2 rounded-button bg-card t-md font-semibold text-text"
           >
             <ExternalLink className="h-5 w-5" strokeWidth={1.5} />
             구글 번역 앱으로 열기
@@ -259,13 +259,13 @@ export function TranslateView({ userId }: { userId: string }) {
           )}
           {result && (
             <div className="flex flex-col gap-2 p-4">
-              <p className="whitespace-pre-wrap text-[16px] text-text-muted">{result.source}</p>
+              <p className="whitespace-pre-wrap t-sm text-text-muted">{result.source}</p>
               <p className="t-result whitespace-pre-wrap text-text">{result.translated}</p>
               <div className="mt-1 flex gap-2">
                 <button
                   type="button"
                   onClick={onCopy}
-                  className="t-tap flex flex-1 items-center justify-center gap-2 rounded-button border border-hairline bg-card text-[17px] font-semibold text-text"
+                  className="t-tap flex flex-1 items-center justify-center gap-2 rounded-button border border-hairline bg-card t-md font-semibold text-text"
                 >
                   {copied ? (
                     <Check className="h-5 w-5 text-success" strokeWidth={2} />
@@ -277,7 +277,7 @@ export function TranslateView({ userId }: { userId: string }) {
                 <button
                   type="button"
                   onClick={() => setBig(result.translated)}
-                  className="t-tap flex flex-1 items-center justify-center gap-2 rounded-button bg-accent text-[17px] font-semibold text-white"
+                  className="t-tap flex flex-1 items-center justify-center gap-2 rounded-button bg-accent t-md font-semibold text-white"
                 >
                   <Maximize2 className="h-5 w-5" strokeWidth={2} />
                   크게 보기
@@ -292,17 +292,17 @@ export function TranslateView({ userId }: { userId: string }) {
       <section className="mt-6 px-5">
         <div className="flex items-center gap-2">
           <Star className="h-5 w-5 text-accent" strokeWidth={1.5} />
-          <h2 className="flex-1 text-[18px] font-semibold text-text">자주 쓰는 문장</h2>
+          <h2 className="flex-1 font-semibold text-text">자주 쓰는 문장</h2>
           <button
             type="button"
             onClick={() => setSheetOpen(true)}
-            className="flex h-11 items-center gap-1 rounded-button px-2 text-[16px] font-semibold text-accent"
+            className="flex h-11 items-center gap-1 rounded-button px-2 t-sm font-semibold text-accent"
           >
             <Plus className="h-5 w-5" strokeWidth={2} />
             추가
           </button>
         </div>
-        <p className="pt-0.5 text-[15px] text-text-muted">눌러서 바로 크게 보여 주세요</p>
+        <p className="pt-0.5 t-xs text-text-muted">눌러서 바로 크게 보여 주세요</p>
 
         <ul className="mt-3 flex flex-col overflow-hidden rounded-card border border-hairline bg-card">
           {phrases.map((p) => (
@@ -312,8 +312,8 @@ export function TranslateView({ userId }: { userId: string }) {
                 onClick={() => setBig(p.translated_text)}
                 className="t-tap min-w-0 flex-1 px-4 py-3 text-left"
               >
-                <div className="truncate text-[18px] font-semibold text-text">{p.source_text}</div>
-                <div className="truncate text-[15px] text-text-muted">{p.translated_text}</div>
+                <div className="truncate font-semibold text-text">{p.source_text}</div>
+                <div className="truncate t-xs text-text-muted">{p.translated_text}</div>
               </button>
               <button
                 type="button"
@@ -326,7 +326,7 @@ export function TranslateView({ userId }: { userId: string }) {
             </li>
           ))}
           {phrases.length === 0 && (
-            <li className="px-4 py-5 text-center text-[16px] text-text-muted">
+            <li className="px-4 py-5 text-center t-sm text-text-muted">
               {phrasesQ.isLoading ? '불러오는 중…' : '문장이 없어요.'}
             </li>
           )}

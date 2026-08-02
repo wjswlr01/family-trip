@@ -27,7 +27,7 @@ export function BottomTabs() {
 
   return (
     <nav
-      className="sticky bottom-0 z-40 w-full max-w-[480px] mx-auto border-t border-hairline bg-card"
+      className="sticky bottom-0 z-40 w-full max-w-app mx-auto border-t border-hairline bg-card"
       aria-label="주 메뉴"
     >
       <ul className="grid grid-cols-4 px-2 pt-2 pb-[calc(env(safe-area-inset-bottom)+22px)]">

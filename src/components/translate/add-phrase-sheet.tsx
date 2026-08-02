@@ -36,7 +36,7 @@ export function AddPhraseSheet({ open, onClose, saving, onSubmit }: Props) {
               onChange={(e) => setSource(e.target.value)}
               maxLength={120}
               placeholder="예: 얼음 빼 주세요"
-              className="t-tap rounded-button border border-hairline bg-card px-4 text-[18px] text-text outline-none focus:border-accent"
+              className="t-tap rounded-button border border-hairline bg-card px-4 text-text outline-none focus:border-accent"
             />
           </label>
           <label className="flex flex-col gap-1.5">
@@ -48,7 +48,7 @@ export function AddPhraseSheet({ open, onClose, saving, onSubmit }: Props) {
               onChange={(e) => setTranslated(e.target.value)}
               maxLength={200}
               placeholder="No ice, please."
-              className="t-tap rounded-button border border-hairline bg-card px-4 text-[18px] text-text outline-none focus:border-accent"
+              className="t-tap rounded-button border border-hairline bg-card px-4 text-text outline-none focus:border-accent"
             />
           </label>
         </div>
@@ -57,7 +57,7 @@ export function AddPhraseSheet({ open, onClose, saving, onSubmit }: Props) {
           <button
             type="button"
             onClick={onClose}
-            className="t-tap flex-1 rounded-button border border-hairline bg-card text-[17px] font-semibold text-text"
+            className="t-tap flex-1 rounded-button border border-hairline bg-card t-md font-semibold text-text"
           >
             취소
           </button>
@@ -65,7 +65,7 @@ export function AddPhraseSheet({ open, onClose, saving, onSubmit }: Props) {
             type="button"
             disabled={!canSave}
             onClick={() => onSubmit(source.trim(), translated.trim())}
-            className="t-tap flex-1 rounded-button bg-accent text-[17px] font-semibold text-white disabled:bg-accent-disabled"
+            className="t-tap flex-1 rounded-button bg-accent t-md font-semibold text-white disabled:bg-accent-disabled"
           >
             {saving ? '저장 중…' : '저장'}
           </button>

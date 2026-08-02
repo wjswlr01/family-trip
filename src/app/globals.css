@@ -19,7 +19,11 @@
   --color-hairline: #EBEBEB;      /* 얇은 구분선 · 카드 테두리 */
   --color-divider: #F7F7F7;       /* 카드 내부의 훨씬 얇은 구분선 */
   --color-scrim: rgba(30, 29, 26, 0.42);
+  /* 홈 커버 사진 위 그라데이션 — 흰 글씨가 밝은 사진에서도 읽히려면 scrim 보다 진해야 한다. */
+  --color-cover-scrim: rgba(15, 14, 12, 0.72);
   --color-map-base: #EBEBEB;
+  /* 번역 "크게 보기" 전용. 직원에게 화면을 내미는 용도라 text 보다 한 단계 더 진하다. */
+  --color-contrast: #111111;
 
   /* Colors — text */
   --color-text: #222222;          /* text-primary */
@@ -79,6 +83,9 @@
   --shadow-sheet: 0 -4px 16px rgba(0, 0, 0, 0.12);
   --shadow-fab: 0 4px 12px rgba(0, 0, 0, 0.18);  /* 번역 FAB — 지도 위에도 떠야 한다 */
 
+  /* 앱 컨테이너 폭 — 넓은 화면에서도 이 폭으로 가운데 정렬한다 (max-w-app). */
+  --container-app: 480px;
+
   /* Tap targets */
   --spacing-tap: 44px;              /* 최소 탭 타깃 */
   --spacing-tap-translate: 56px;    /* 번역 화면 (부모님 우선) */
@@ -96,6 +103,15 @@
 .translate-scope { font-size: 18px; line-height: 1.55; }
 .translate-scope .t-result { font-size: 24px; line-height: 1.45; font-weight: 600; }
 .translate-scope .t-tap { min-height: 56px; }
+
+/* 기본 본문(18px)은 상속으로 받고, 그 위아래 한 칸씩만 여기서 정한다.
+   화면 쪽에 text-[19px] 같은 값을 흘리지 않기 위한 단계다. */
+.translate-scope .t-lg { font-size: 19px; }
+.translate-scope .t-md { font-size: 17px; }
+.translate-scope .t-sm { font-size: 16px; }
+.translate-scope .t-xs { font-size: 15px; }
+/* 아래 iOS 확대 방지 규칙(16px)이 입력창의 상속을 끊어서 다시 지정한다. */
+.translate-scope input, .translate-scope textarea { font-size: 18px; }
 
 /* Base */
 html, body {

@@ -12,7 +12,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!user) redirect('/login');
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-bg">
+    <div className="mx-auto flex min-h-dvh w-full max-w-app flex-col bg-bg">
       <main className="flex-1">{children}</main>
       <TranslateFab />
       <BottomTabs />

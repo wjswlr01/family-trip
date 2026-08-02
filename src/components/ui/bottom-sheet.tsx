@@ -61,7 +61,7 @@ export function BottomSheet({
       {/* Sheet */}
       <div
         className={clsx(
-          'relative mt-auto w-full max-w-[480px] bg-card',
+          'relative mt-auto w-full max-w-app bg-card',
           'rounded-t-sheet shadow-sheet',
           'pb-[calc(env(safe-area-inset-bottom)+26px)] pt-2',
           'animate-in slide-in-from-bottom duration-200',

@@ -49,13 +49,13 @@ export function BigView({ text, onClose }: { text: string; onClose: () => void }
       role="dialog"
       aria-modal="true"
       aria-label="크게 보기"
-      className="fixed inset-0 z-60 flex flex-col bg-white"
+      className="fixed inset-0 z-60 flex flex-col bg-card"
     >
       <div ref={boxRef} className="flex flex-1 items-center justify-center overflow-hidden px-6">
         <p
           ref={textRef}
           style={{ fontSize: `${size}px` }}
-          className="max-h-full text-center font-semibold leading-tight text-[#111111]"
+          className="max-h-full text-center font-semibold leading-tight text-contrast"
         >
           {text}
         </p>
@@ -64,7 +64,7 @@ export function BigView({ text, onClose }: { text: string; onClose: () => void }
         <button
           type="button"
           onClick={onClose}
-          className="flex h-16 w-full items-center justify-center gap-2 rounded-button bg-[#111111] text-[20px] font-semibold text-white"
+          className="flex h-16 w-full items-center justify-center gap-2 rounded-button bg-contrast text-title font-semibold text-white"
         >
           <X className="h-6 w-6" strokeWidth={2} />
           닫기
