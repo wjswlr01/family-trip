@@ -3,25 +3,38 @@
 가족 전용 프라이빗 여행 앱. 엄선한 일정·장소·예약 정보만 가족끼리 공유하고, 장소별로 코멘트를 남긴다.
 모바일 우선 웹앱 (390px 기준, 데스크톱은 최대폭 480px 중앙 정렬).
 
+**정본 스펙 문서: [`docs/SPEC.md`](docs/SPEC.md)** — 대화 SPEC 변경은 이 파일에 반영된다.
+
 ## 스택
-- **Next.js** (App Router, TypeScript) — create-next-app@latest 로 스캐폴딩 (실제 설치 버전은 16.x, SPEC 상 "14+" 요건 충족)
+- **Next.js** (App Router, TypeScript) — create-next-app@latest 스캐폴딩 (실제 버전 16.x, SPEC "14+" 충족)
 - **Tailwind CSS v4** — 모바일 우선, 하단 탭 네비게이션
-- **Supabase** — Auth (이메일+비밀번호, 초대 코드 검증) · Postgres · Storage
+- **Supabase** — Auth · Postgres · Storage
 - **Google Maps** — Maps JavaScript API, Places API, Routes API
+- **Google Cloud** (Phase 7) — Translation API v2, Vision API TEXT_DETECTION
 - **React Query** — 서버 상태 관리
 - **Vercel** — 배포
 
-> Next 16 은 Next 14 와 일부 API/규칙이 다릅니다. 코드 작성 전 `node_modules/next/dist/docs/` 를 참조하세요.
+> Next 16 은 Next 14 와 규칙/API 가 일부 다릅니다 (예: `cookies()`, `headers()`, `params` 가 async). 코드 작성 전 `node_modules/next/dist/docs/` 참조하세요.
 
 ## 폴더 구조
 ```
 .
-├── src/app/                       # App Router 페이지·레이아웃
-├── supabase/
-│   └── migrations/
-│       └── 0001_initial.sql       # 스키마 + RLS + Storage 버킷
-├── public/                        # 정적 자산
-├── .env.example                   # 필요한 환경 변수 템플릿
+├── src/
+│   ├── app/
+│   │   ├── (auth)/            # 로그인·가입 (하단 탭 없음)
+│   │   ├── (app)/             # 인증 필요 (하단 탭 있음)
+│   │   ├── api/signup/        # 서버 전용 초대 코드 가입
+│   │   └── layout.tsx
+│   ├── components/            # UI 컴포넌트 (BottomTabs, Providers)
+│   ├── lib/
+│   │   ├── palette.ts         # 개인색 팔레트 (고정 6색)
+│   │   ├── rate-limit.ts      # IP 기반 in-memory rate limit
+│   │   └── supabase/          # browser · server · admin · middleware
+│   └── middleware.ts          # 세션 갱신 + 라우트 가드
+├── supabase/migrations/       # Postgres 스키마 + RLS
+├── docs/SPEC.md               # 정본 스펙 (Phase 7 포함)
+├── public/                    # 정적 자산
+├── .env.example               # 환경 변수 템플릿
 └── README.md
 ```
 
@@ -33,39 +46,47 @@
 ```bash
 cp .env.example .env.local
 ```
-`.env.local` 을 열어 아래 항목 값을 채운다. 절대 커밋하지 않는다.
+`.env.local` 을 열어 실제 키 값을 채운다. **절대 커밋 금지.**
 
 ### 2) Supabase 프로젝트
 1. https://supabase.com 에서 새 프로젝트 생성 (region 은 Sydney 근처 권장)
 2. 대시보드 → **Project Settings → API** 에서 값 복사
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` public → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `service_role` → `SUPABASE_SERVICE_ROLE_KEY` *(서버 전용)*
-3. **SQL Editor** 를 열고 `supabase/migrations/0001_initial.sql` 전체를 붙여넣고 Run.
-   - 또는 Supabase CLI: `supabase link --project-ref <ref>` 후 `supabase db push`
-4. **Storage** 탭에서 `avatars`, `covers`, `vouchers` 버킷이 생성되었는지 확인
-5. **Authentication → Providers → Email** 에서 "Confirm email" 옵션 정책을 팀 규칙에 맞게 설정
+   - `service_role` → `SUPABASE_SERVICE_ROLE_KEY` **(서버 전용)**
+3. **SQL Editor** 를 열고 `supabase/migrations/0001_initial.sql` 전체를 붙여넣고 Run
+4. **Storage** 탭에서 `avatars`, `covers`, `vouchers` 버킷 생성 확인
+5. ⚠️ **Authentication → Providers → Email** 에서 **"Enable email signups" 를 OFF** 로 설정
+   → 클라이언트가 직접 `signUp()` 하는 경로를 원천 차단. 가입은 오직 서버 라우트로만.
+   (로그인용 이메일 인증은 계속 사용 — signInWithPassword 는 anon key 로 동작)
 
 ### 3) Google Cloud (Maps Platform)
-1. https://console.cloud.google.com 에서 프로젝트 생성 + 결제 계정 연결 *(필수)*
+1. https://console.cloud.google.com 에서 프로젝트 생성 + 결제 계정 연결 **(필수)**
 2. **API 및 서비스 → 라이브러리** 에서 활성화:
    - Maps JavaScript API
    - Places API (New)
    - Routes API
-3. **사용자 인증 정보 → API 키 만들기** — 2개를 만든다.
-   - **브라우저용** (Maps JS / Places): "애플리케이션 제한사항 → HTTP 리퍼러" 로
+   - Cloud Translation API *(Phase 7)*
+   - Cloud Vision API *(Phase 7)*
+3. **사용자 인증 정보 → API 키 만들기** — 여러 개를 만든다:
+   - **브라우저용** (Maps JS / Places): HTTP referrer 제한
      - `http://localhost:3000/*`
      - `https://<vercel-도메인>/*`
      - "API 제한사항" 에서 Maps JavaScript API, Places API 만 허용
      - → `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`
-   - **서버용** (Routes): "API 제한사항" 에서 Routes API 만 허용
-     - → `GOOGLE_ROUTES_API_KEY`
+   - **Routes 서버용**: API 제한사항 → Routes API 만 → `GOOGLE_ROUTES_API_KEY`
+   - **Translate 서버용** *(Phase 7)*: API 제한사항 → Cloud Translation API 만 → `GOOGLE_TRANSLATE_API_KEY`
+   - **Vision 서버용** *(Phase 7)*: API 제한사항 → Cloud Vision API 만 → `GOOGLE_VISION_API_KEY`
 
 ### 4) 초대 코드
-`INVITE_CODE` 를 가족끼리만 아는 문자열로 정한다. 가입 페이지에서 이 값이 일치해야만 계정이 생성된다.
+`INVITE_CODE` 를 가족끼리만 아는 문자열로 정한다. 가입 페이지에서 이 값이 서버 라우트에서 상수 시간 비교되며, 일치할 때만 계정이 생성된다.
+
+> **Rate limit 주의**: `/api/signup` 은 IP 기준 in-memory Map 으로 무차별 대입을 완화합니다.
+> **Vercel 서버리스 환경에서는 인스턴스별로 메모리가 분리되어 완전 차단은 불가능합니다.**
+> 실제 위협 수준이 높아지면 Upstash/Vercel KV 같은 공유 저장소 기반 rate limit 로 교체하세요.
 
 ### 5) 첫 여행(trip) 시드
-현재 스키마는 여러 trip 을 지원하지만 MVP 는 시드니 1건. 대시보드 → Table Editor → `trips` 에 다음처럼 한 줄 넣으면 된다 (`created_by` 는 최초 가입한 프로필 uuid).
+현재 스키마는 여러 trip 을 지원하지만 MVP 는 시드니 1건. 대시보드 → Table Editor → `trips` 에 한 줄 넣는다:
 ```sql
 insert into public.trips (title, start_date, end_date, created_by)
 values ('시드니 가족여행', '2026-xx-xx', '2026-xx-xx', '<나의 profile id>');
@@ -81,20 +102,23 @@ npm run dev
 ```
 브라우저에서 http://localhost:3000
 
+기본 진입 시 세션이 없으면 `/login` 으로, 있으면 `/home` 으로 리다이렉트됩니다.
+
 ## 배포 — Vercel
 1. GitHub 저장소 생성 후 push
 2. Vercel → Import Project → 이 저장소 선택
 3. **Environment Variables** 에 `.env.local` 의 값을 모두 등록
-   - `SUPABASE_SERVICE_ROLE_KEY`, `GOOGLE_ROUTES_API_KEY` 는 서버 전용
-   - `NEXT_PUBLIC_*` 세 개는 클라이언트 노출됨(정상)
-4. 배포 완료 후 Vercel 도메인을 Google Maps API 키의 referrer 허용 목록에 추가
+   - "SERVER ONLY" 표시된 변수는 서버 사이드 스코프로만 사용됨
+   - `NEXT_PUBLIC_*` 은 클라이언트 노출됨(정상)
+4. 배포 후 Vercel 도메인을 Google Maps API 키의 referrer 허용 목록에 추가
 
 ---
 
 ## 진행 상황
 - [x] **Phase 1** — 스캐폴딩 · Supabase 스키마 · RLS · `.env.example` · README
-- [ ] Phase 2 — 인증(초대 코드), 프로필, 하단 탭 레이아웃
-- [ ] Phase 3 — 저장 탭 (Places 검색·저장), 일정 배치 바텀시트, 타임라인
-- [ ] Phase 4 — 자동 동선 (Routes 연동, 렌트카 기간 기반 수단, 캐싱), 지도 탭
+- [x] **Phase 2** — 서버 라우트 초대 코드 가입 · 로그인 · 프로필(닉네임/사진/색상) · 하단 탭 레이아웃
+- [ ] Phase 3 — 저장 탭(Places 검색·저장), 일정 배치 바텀시트, 타임라인
+- [ ] Phase 4 — 자동 동선(Routes + 렌트카 기간 기반 수단 + 캐싱), 지도 탭
 - [ ] Phase 5 — 예약함(CRUD·링크·PDF), 홈 탭 조립
 - [ ] Phase 6 — 코멘트, 장소 상세, 마무리 폴리시, 배포
+- [ ] Phase 7 — 번역 (텍스트 → 즐겨찾기 → 이미지). 우하단 FAB, 부모님 사용성 최우선. 자세한 스펙: [`docs/SPEC.md` §8](docs/SPEC.md#8-phase-7--번역-기능)

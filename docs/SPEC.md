@@ -1,0 +1,179 @@
+# SPEC — 가족여행 앱 (시드니) v1.1
+
+프로젝트의 **정본(canonical) 스펙 문서**. 대화 SPEC 변경 시 여기 반영한다.
+
+---
+
+## 0. 프로젝트 개요
+가족 전용 프라이빗 여행 앱. 한국 '트리플' 앱과 유사한 모바일 우선 웹앱.
+엄선한 일정·장소·예약 정보만 가족끼리 공유하고, 장소별 코멘트를 남긴다.
+- 배포: Vercel / 저장소: 이 폴더에서 git init 후 GitHub 연동
+- 대상 사용자: 가족 구성원 소수 (초대 코드 가입)
+
+## 1. 기술 스택 (고정)
+- Next.js 14+ (App Router, TypeScript) — 실제 스캐폴딩 버전은 16.x
+- Tailwind CSS — 모바일 우선, 하단 탭 네비게이션
+- Supabase: Auth(이메일+비밀번호, 초대 코드 검증) / Postgres / Storage
+- Google Maps: Maps JavaScript API, Places API(자동완성·상세), Routes API(구간 이동시간·경로)
+- Google Cloud: Translation API v2 (Phase 7), Vision API TEXT_DETECTION (Phase 7)
+- 상태관리: React Query(서버 상태) + 최소한의 클라이언트 상태
+
+## 2. 정보 구조 — 하단 탭 4개 (고정, 5번째 탭 금지)
+1. **홈**: 여행 커버 + D-day + 가족 아바타 목록 + [예약함 섹션] + 오늘/다음 일정 미리보기
+2. **일정**: Day 칩 전환 → 시간순 타임라인. 장소 카드 사이에 구간 이동정보(수단 아이콘·소요시간·거리) 자동 표시
+3. **지도**: Day별 색상 마커 + 선택한 Day의 경로 폴리라인. Day 칩으로 필터
+4. **저장**: Places 자동완성 검색 → 저장(맛집/카페/명소/기타 태그) → "일정에 넣기"(Day+시간 선택 바텀시트)
+
+- **장소 상세**: 사진·구글 평점·메모·"구글맵 길찾기" 딥링크·가족 코멘트(아바타+닉네임+시간)
+- **마이페이지**: 닉네임, 프로필 사진 업로드, 개인 색상(자동 배정, 변경 가능)
+- **번역 FAB** (Phase 7): 모든 화면 우하단 고정 (bottom-right, 하단 탭 위 16px, 우측 16px)
+
+## 3. 핵심 기능 명세
+
+### 3.1 인증·프로필
+- **초대 코드 검증은 반드시 서버에서만 수행한다.**
+- Supabase 대시보드에서 이메일 public signup 을 비활성화한다.
+- 가입은 오직 `/api/signup` 서버 라우트에서만 처리:
+  - `process.env.INVITE_CODE` 와 상수 시간 비교 → 일치 시에만
+  - service role key 로 만든 admin 클라이언트로 `auth.admin.createUser()` 호출
+  - profiles 행 insert
+- `INVITE_CODE`, `SUPABASE_SERVICE_ROLE_KEY` 에 **`NEXT_PUBLIC_` 접두사 절대 금지**
+- 클라이언트에서 `supabase.auth.signUp()` 절대 호출 금지 (로그인은 `signInWithPassword` OK)
+- Rate limit: IP 기준 in-memory Map (Vercel 서버리스는 인스턴스별 메모리가 분리되어 완전 차단 불가 — 무차별 대입 완화용)
+- profiles: 닉네임(필수), 프로필 사진(Storage 업로드, 미설정 시 닉네임 첫 글자+개인색 아바타), 개인색
+- **개인색 팔레트 (고정 6색)**: `#378ADD`, `#1D9E75`, `#D85A30`, `#7F77DD`, `#BA7517`, `#D4537E`
+  - 신규 가입 시 이미 사용 중인 색은 제외하고 남은 색에서 배정. 6명 초과 시 순환.
+- 권한: 가족 전원 동일 — 장소 저장·일정 배치·예약 등록·코멘트 모두 가능
+
+### 3.2 예약함
+- 유형: 렌트카 / 호텔 / 에어비앤비 / 투어 (enum)
+- 필드: 제목, 유형, 시작일시, 종료일시(선택), 예약번호(선택), 확인 링크 URL(선택), 바우처 파일(선택, PDF·이미지 → Supabase Storage)
+- 카드 UI: 유형 아이콘 + 제목 + 날짜 + [예약 확인](링크 새 탭) + [바우처 보기](Storage 파일)
+- 렌트카 예약의 시작~종료 기간은 §3.4 이동수단 자동 제안에 사용된다
+
+### 3.3 저장 장소 → 일정 배치
+- 저장: Places Autocomplete 결과에서 place_id, 이름, 좌표, 주소, 평점, 사진 참조 저장
+- 배치: 저장 카드 → "일정에 넣기" → Day 선택 + 시간(HH:mm) → itinerary_items 생성
+- 타임라인에서 시간 수정·삭제·Day 이동 가능. 변경 시 해당 Day 동선 재계산
+
+### 3.4 자동 동선 (핵심)
+- 같은 Day 안에서 시간순으로 정렬된 인접 장소 쌍마다 Routes API 로 이동시간·거리·polyline 계산
+- 이동수단 결정 로직:
+  1) 해당 구간의 출발 시각이 렌트카 예약 기간 안이면 기본값 'DRIVE(렌트카)'
+  2) 기간 밖이면 기본값 'TRANSIT(대중교통)'
+  3) 사용자가 구간별로 수동 변경 가능: 렌트카/대중교통/도보 토글 → override 저장, 자동값보다 우선
+- route_segments 테이블에 캐싱(출발지·도착지·수단·계산시각). 장소/시간/수단 변경 시에만 재계산 — API 호출 최소화
+- 타임라인 카드 사이 표시: 수단 아이콘 + "차량 12분 · 5.4km" 형식
+- 지도 탭: 선택 Day 의 polyline 을 이어 표시, 수단별 선 스타일 구분(차량 실선/대중교통 점선/도보 짧은점선)
+
+### 3.5 코멘트
+- 장소(저장 장소 단위)에 코멘트 작성·삭제(본인 것만)
+- 표시: 프로필 아바타 + 닉네임 + 상대시간 + 내용, 채팅 버블 스타일
+- 일정 타임라인 카드에 해당 장소 코멘트 참여자 아바타를 겹침 표시(최대 3+n)
+
+## 4. DB 스키마 (Supabase / Postgres, RLS 필수)
+- **profiles**: id(uuid, auth.users FK), nickname, avatar_url, color, created_at
+- **trips**: id, title, cover_url, start_date, end_date, created_by
+- **bookings**: id, trip_id, type(enum: rentcar|hotel|airbnb|tour), title, start_at, end_at, ref_no, link_url, voucher_path, created_by
+- **places**: id, trip_id, google_place_id, name, lat, lng, address, rating, photo_ref, category(enum: food|cafe|sight|etc), memo, created_by
+- **itinerary_items**: id, trip_id, place_id FK, day_no(int), time(time), sort_hint, created_by
+- **route_segments**: id, trip_id, day_no, from_item_id, to_item_id, mode(enum: drive|transit|walk), mode_override(bool), duration_sec, distance_m, polyline, computed_at
+- **comments**: id, place_id FK, author_id FK, body, created_at
+- **phrases** (Phase 7 추가): id, trip_id, source_text, translated_text, sort_order, is_default(bool), created_by, created_at
+- RLS: 인증된 사용자(=가족)만 전체 읽기/쓰기. comments 삭제는 author 본인만. phrases 시드(is_default=true) 는 삭제 대신 숨김.
+
+## 5. 환경변수 (.env.local — 값은 사용자가 직접 입력, 절대 하드코딩 금지)
+| 이름 | 노출 범위 | 용도 |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | 클라이언트 | Supabase 프로젝트 URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | 클라이언트 | Supabase anon key |
+| `SUPABASE_SERVICE_ROLE_KEY` | **서버 전용** | admin 작업(가입 등) |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | 클라이언트 | Maps JS / Places (referrer 제한) |
+| `GOOGLE_ROUTES_API_KEY` | **서버 전용** | Routes API |
+| `GOOGLE_TRANSLATE_API_KEY` | **서버 전용** | Translation API (Phase 7) |
+| `GOOGLE_VISION_API_KEY` | **서버 전용** | Vision API TEXT_DETECTION (Phase 7) |
+| `INVITE_CODE` | **서버 전용** | 가입 초대 코드 |
+
+**"서버 전용" 항목에 `NEXT_PUBLIC_` 접두사 절대 금지.**
+
+## 6. 진행 방식 — 단계별 승인 게이트 (반드시 준수)
+각 Phase 완료 시 멈추고 결과 요약 + 실행 확인 방법을 보고한 뒤, 사용자 승인 후 다음 Phase 로 진행한다.
+- **Phase 1** ✅ 프로젝트 스캐폴딩 + Supabase 스키마 SQL + RLS + `.env.example` + README
+- **Phase 2** 🚧 인증(초대 코드 가입/로그인) + 프로필(닉네임·사진·색상) + 하단 탭 레이아웃
+- **Phase 3** 저장 탭(Places 검색·저장) + 일정 배치(바텀시트) + 타임라인
+- **Phase 4** 자동 동선(Routes 연동, 렌트카 기간 기반 수단 결정, 구간 캐싱) + 지도 탭
+- **Phase 5** 예약함(CRUD + 링크 + PDF 업로드) + 홈 탭 조립
+- **Phase 6** 코멘트 + 장소 상세 + 마무리 폴리시 + Vercel 배포 가이드
+- **Phase 7** 번역 기능 (§8) — Phase 6 완료 후 착수. 하위 순서: 텍스트 번역 → 즐겨찾기 → 이미지 번역
+
+UI 세부 디자인은 추후 UX 디자이너 피드백으로 변경될 수 있으므로, 컴포넌트를 작게 분리하고 스타일은 Tailwind 유틸 중심으로 교체 용이하게 작성한다.
+
+## 7. 주의
+- API 키·크리덴셜을 코드나 커밋에 절대 포함하지 않는다
+- Routes/Translate/Vision API 호출은 서버 라우트(`/api/*`)에서만 수행 (키 노출 방지)
+- 모든 화면 모바일(390px) 기준 우선, 데스크톱은 최대폭 480px 중앙 정렬
+
+---
+
+## 8. Phase 7 — 번역 기능
+
+### 8.1 배경
+부모님이 동행하시므로 앱 내 번역이 필요. 주 사용 상황: 식당 메뉴판 확인, 현지인에게 간단한 질문.
+
+### 8.2 기술 선택 (확정)
+- **텍스트 번역**: Google Cloud Translation API (v2 basic) — 서버 라우트에서만 호출
+- **이미지 번역**: Google Cloud Vision API (TEXT_DETECTION) OCR → 추출 텍스트를 Translation API 로 번역
+- 파파고·구글 렌즈는 사용하지 않음 (렌즈는 공개 API 없음)
+- **백업 경로**: API 실패/오프라인 시 "구글 번역 앱으로 열기" 딥링크 버튼
+
+### 8.3 UI 배치
+- 하단 탭은 4개를 유지. **다섯 번째 탭 추가 금지**.
+- 모든 화면 우하단에 고정 FAB(번역 버튼).
+  - 위치: bottom-right, 하단 탭 위 16px, 우측 16px
+  - 아이콘: languages / translate 계열
+- FAB 탭 → 번역 화면(전체 화면 모달 또는 `/translate` 라우트)
+
+### 8.4 번역 화면 (부모님 사용성 최우선)
+- 기본 글씨 크기 **18px 이상**, 번역 결과 **22px 이상**
+- **언어 선택 드롭다운 금지.** 한↔영 방향 토글 버튼 하나만.
+- 화면 구성 요소는 **3개만**: 텍스트 입력창, 카메라 버튼, 방향 토글
+- 결과: 원문(회색)과 번역문(강조)을 위아래로 나란히 표시
+- 번역 결과에 **큰 복사 버튼** + **"크게 보기" 버튼** (화면 전체에 번역문만 대형 표시 — 직원에게 보여주는 용도)
+
+### 8.5 즐겨찾기 문장 (핵심)
+- 자주 쓰는 문장 저장, 탭 한 번에 번역문을 크게 표시
+- **기본 문장 10개 시드** (한→영, 번역문을 DB 에 미리 저장하여 API 호출 없이 동작):
+  1. 이거 얼마예요?
+  2. 화장실 어디예요?
+  3. 카드로 계산할 수 있나요?
+  4. 영어를 잘 못합니다
+  5. 이거 하나 주세요
+  6. 포장해 주세요
+  7. 사진 찍어주실 수 있나요?
+  8. 여기까지 어떻게 가나요?
+  9. 매운가요?
+  10. 도와주세요
+- 사용자가 문장을 추가/삭제 가능
+- 즐겨찾기는 **localStorage 캐싱** → 오프라인(블루마운틴 등 데이터 미수신) 대비
+
+### 8.6 이미지 번역 플로우
+- 카메라 버튼 → `<input type="file" accept="image/*" capture="environment">`
+- 선택된 이미지를 `/api/translate/image` 로 전송
+- 서버: Vision API TEXT_DETECTION → 전체 텍스트 추출 → Translation API 번역
+- 결과: 원문 블록과 번역문을 위아래로 표시 (이미지 위 오버레이 X — 복잡도 대비 실익 낮음)
+- **이미지는 서버에 저장하지 않는다** (메모리에서만 처리 후 폐기)
+
+### 8.7 DB 스키마 (Phase 7 마이그레이션에서 추가)
+```sql
+create table public.phrases (
+  id              uuid primary key default gen_random_uuid(),
+  trip_id         uuid not null references public.trips(id) on delete cascade,
+  source_text     text not null,
+  translated_text text not null,
+  sort_order      int not null default 0,
+  is_default      boolean not null default false,
+  created_by      uuid references public.profiles(id) on delete set null,
+  created_at      timestamptz not null default now()
+);
+-- RLS: 인증 사용자 전원 read/write, 삭제는 본인 생성분만. is_default=true 는 숨김 처리로 대체.
+```
