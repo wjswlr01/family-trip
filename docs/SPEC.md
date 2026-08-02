@@ -94,8 +94,9 @@
   - `input_key` = `출발장소|도착장소|출발벽시계|수단` 서명. 이 값이 그대로면 Routes API 를 다시 부르지 않는다(§3.4 "장소/시간/수단 변경 시에만 재계산").
   - `transit_lines` = 노선 요약(vehicle, name) 배열, `transit_steps` = 승·하차 정류장·시각·방면·정차 수 배열. 둘 다 같은 응답에서 필드마스크만 넓혀 받는다.
 - **comments**: id, place_id FK, author_id FK, body, created_at
+- **place_wishlist**: id, place_id FK, text, checked(bool), created_by FK, created_at — 맛집·카페 상세의 "먹을 것". 구글이 메뉴를 API 로 주지 않아 가족이 직접 적는다. 체크(먹었다)는 가족 누구나, 삭제는 적은 본인만.
 - **phrases** (Phase 7 추가): id, trip_id, source_text, translated_text, sort_order, is_default(bool), created_by, created_at
-- RLS: 인증된 사용자(=가족)만 전체 읽기/쓰기. comments 삭제는 author 본인만. phrases 시드(is_default=true) 는 삭제 대신 숨김.
+- RLS: 인증된 사용자(=가족)만 전체 읽기/쓰기. comments · place_wishlist 삭제는 작성 본인만. phrases 시드(is_default=true) 는 삭제 대신 숨김.
 
 ## 5. 환경변수 (.env.local — 값은 사용자가 직접 입력, 절대 하드코딩 금지)
 | 이름 | 노출 범위 | 용도 |

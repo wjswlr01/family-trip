@@ -247,7 +247,7 @@ Canvas API 에는 Tailwind 클래스를 못 쓰므로 `getComputedStyle` 로 토
 ### 7.10 장소 상세 `/places/[id]` (Phase 6)
 `app/(app)/places/[id]/`. 상단 sticky 헤더(뒤로 `ChevronLeft` 44×44 + 장소명 1줄) →
 사진 캐러셀 → 이름·배지(카테고리·평점·가격대)·요약·주소·연락처 → 편의정보 칩 → 영업시간 →
-메모 → 액션 2개 → 구글 리뷰 → 가족 코멘트.
+메모 → 액션 2개 → (맛집·카페) 메뉴 보기 → (맛집·카페) 먹을 것 → 구글 리뷰 → 가족 코멘트.
 - **`<PhotoCarousel />`** — `aspect-[4/3]`, `snap-x snap-mandatory` 가로 스와이프, 최대 10장, 하단 도트
   (현재 `w-4 bg-white`, 나머지 `w-1.5 bg-white/60`).
   사진이 없는 장소(자연보호구역 등 구글에 사진이 아예 없는 경우)는 정적 지도를 대표 이미지로 쓰고
@@ -263,6 +263,15 @@ Canvas API 에는 Tailwind 클래스를 못 쓰므로 `getComputedStyle` 로 토
   오늘 판정은 여행지(시드니) 타임존 기준(`todayWeekdayIndex`).
 - **액션 2개** — `h-12` 반반. 왼쪽 `구글맵 길찾기`(hairline 테두리, 목적지만 지정하는 딥링크),
   오른쪽은 미배치면 `일정에 추가`(accent), 이미 배치됐으면 `일정에서 보기`(accent-subtle).
+- **메뉴 보기** — 카테고리가 맛집·카페일 때만 액션 아래 `h-12` 전체폭 hairline 버튼.
+  구글이 메뉴를 API 로 주지 않아 `?q=place_id:` 딥링크로 구글맵 앱에 넘긴다.
+  식사 시간대(아침·점심·저녁)는 별도 줄을 만들지 않고 편의정보 칩에서 같이 보여 준다.
+- **`<WishlistSection />` (먹을 것)** — 맛집·카페 전용. `components/places/wishlist-section.tsx`.
+  hairline `rounded-card` 한 덩어리 안에 행을 쌓고 행 사이만 hairline. 행 = 체크박스 24×24
+  (`rounded-badge`, 체크 시 accent 채움) + 텍스트(체크되면 `line-through` muted) +
+  적은 사람 `<Avatar size="sm" />` + 본인 것만 `Trash2`. 제목 옆에 `먹은 수/전체`.
+  입력은 코멘트와 달리 고정하지 않고 목록 바로 아래 인라인(`bg-mute` 인풋 + accent `Plus` 44×44).
+  낙관적 추가 행은 `opacity-60`, 삭제 아이콘은 서버 응답 후에 나타난다.
 - **`<GoogleReviews />`** — 3개까지. 가족 코멘트(버블)와 헷갈리지 않도록 `구글 리뷰` 라벨을 달고
   hairline 테두리 `rounded-card` 로 형태를 다르게 한다. 본문은 `line-clamp-5`.
 

@@ -3,12 +3,23 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
-import { CalendarPlus, ChevronLeft, Clock, Globe, MapPin, Navigation, Phone, Star } from 'lucide-react';
+import {
+  BookOpen,
+  CalendarPlus,
+  ChevronLeft,
+  Clock,
+  Globe,
+  MapPin,
+  Navigation,
+  Phone,
+  Star,
+} from 'lucide-react';
 import { CommentSection } from '@/components/comments/comment-section';
 import { AmenityChips } from '@/components/places/amenity-chips';
 import { CATEGORY_ICON, CATEGORY_LABEL } from '@/components/places/category';
 import { GoogleReviews } from '@/components/places/google-reviews';
 import { PhotoCarousel } from '@/components/places/photo-carousel';
+import { WishlistSection } from '@/components/places/wishlist-section';
 import { AddToItinerarySheet } from '@/components/places/add-to-itinerary-sheet';
 import { useCurrentTrip } from '@/lib/hooks/use-current-trip';
 import { useAddItineraryItem, useItinerary } from '@/lib/hooks/use-itinerary';
@@ -78,6 +89,7 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
   const priceLabel = PRICE_LABEL[place.price_level ?? extras?.priceLevel ?? ''] ?? null;
   const memoDirty = memo.trim() !== (place.memo ?? '');
   const Icon = CATEGORY_ICON[place.category];
+  const eatery = place.category === 'food' || place.category === 'cafe';
 
   async function onSaveMemo() {
     if (!place) return;
@@ -175,7 +187,7 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
                 className="inline-flex min-w-0 items-center gap-1.5 py-1 text-body-sm text-accent"
               >
                 <Globe className="h-4 w-4 flex-none" strokeWidth={1.5} />
-                <span className="truncate">웹사이트</span>
+                <span className="truncate">홈페이지</span>
               </a>
             )}
           </div>
@@ -234,11 +246,28 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
         </button>
       </section>
 
+      {/* 구글이 메뉴를 API 로 주지 않아서, 메뉴는 구글맵 앱으로 넘겨서 본다. */}
+      {eatery && (
+        <section className="px-6 pt-2">
+          <a
+            href={`https://www.google.com/maps/place/?q=place_id:${place.google_place_id}`}
+            target="_blank"
+            rel="noreferrer"
+            className="flex h-12 items-center justify-center gap-1.5 rounded-button border border-hairline bg-card text-body font-semibold text-text"
+          >
+            <BookOpen className="h-4 w-4" strokeWidth={1.5} />
+            구글맵에서 메뉴 보기
+          </a>
+        </section>
+      )}
+
       {scheduled && (
         <p className="px-6 pt-2 text-body-sm text-text-muted">
           Day {scheduled.day_no} · {scheduled.time.slice(0, 5)} 에 배정돼 있어요.
         </p>
       )}
+
+      {eatery && <WishlistSection placeId={place.id} userId={userId} />}
 
       {errorMsg && (
         <p className="mx-6 mt-4 rounded-button bg-danger-subtle px-3 py-2 text-body-sm text-danger-strong">
