@@ -80,7 +80,8 @@
 
 ## 4. DB 스키마 (Supabase / Postgres, RLS 필수)
 - **profiles**: id(uuid, auth.users FK), nickname, avatar_url, color, created_at
-- **trips**: id, title, cover_url, start_date, end_date, created_by
+- **trips**: id, title, cover_url, start_date, end_date, member_count(int, default 6), created_by
+  - `member_count` = 실제 여행 인원. 앱 가입자 수(profiles 행 수)와 다를 수 있어 별도로 둔다(앱 미사용 가족·유아 동반 등). 예산 기능의 1인당 금액 계산 기준.
 - **bookings**: id, trip_id, type(enum: flight|rentcar|hotel|airbnb|tour), title, start_at, end_at, ref_no, link_url, voucher_path, created_by
 - **places**: id, trip_id, google_place_id, name, lat, lng, address, rating, photo_ref, category(enum: food|cafe|sight|etc), memo, created_by
 - **itinerary_items**: id, trip_id, place_id FK, day_no(int, **0 부터** — Day 0 = 출국일), time(time), sort_hint, created_by
