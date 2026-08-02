@@ -26,6 +26,7 @@ function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
   const nextPath = params.get('next') ?? '/home';
+  const reason = params.get('reason');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -56,6 +57,12 @@ function LoginForm() {
         <h1 className="text-2xl font-semibold text-zinc-900">가족여행</h1>
         <p className="mt-1 text-sm text-zinc-500">로그인해서 여행을 이어가요</p>
       </header>
+
+      {reason === 'no_profile' && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          이 계정은 초대 코드로 가입되지 않아 사용할 수 없습니다. 가족의 초대 코드로 다시 가입해 주세요.
+        </p>
+      )}
 
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         <label className="flex flex-col gap-1">

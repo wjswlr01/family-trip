@@ -5,7 +5,7 @@ const PUBLIC_PATHS = ['/login', '/signup'];
 const PUBLIC_API_PREFIXES = ['/api/signup'];
 
 export async function proxy(request: NextRequest) {
-  const { response, user } = await updateSession(request);
+  const { response, user, supabase } = await updateSession(request);
   const { pathname } = request.nextUrl;
 
   const isPublicPage = PUBLIC_PATHS.includes(pathname);
@@ -24,6 +24,31 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = '/home';
     return NextResponse.redirect(url);
+  }
+
+  // 인증됐지만 profiles 행이 없는 경우 = 우리 /api/signup 을 거치지 않은 계정.
+  // (Supabase 대시보드 신규가입 차단은 signInWithPassword 도 함께 막으므로 사용 불가 →
+  //  대체 방어: profiles INSERT RLS 를 service_role 전용으로 두고 여기서 게이트.)
+  if (user && !isPublicPage && !isPublicApi) {
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    if (!profile) {
+      // Supabase 측 세션 무효화 (best-effort). 브라우저 쿠키는 아래에서 명시 삭제.
+      await supabase.auth.signOut().catch(() => {});
+      const url = request.nextUrl.clone();
+      url.pathname = '/login';
+      url.search = '';
+      url.searchParams.set('reason', 'no_profile');
+      const redirect = NextResponse.redirect(url);
+      for (const c of request.cookies.getAll()) {
+        if (c.name.startsWith('sb-')) redirect.cookies.delete(c.name);
+      }
+      return redirect;
+    }
   }
 
   return response;

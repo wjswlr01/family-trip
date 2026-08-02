@@ -32,7 +32,6 @@
 
 ### 3.1 인증·프로필
 - **초대 코드 검증은 반드시 서버에서만 수행한다.**
-- Supabase 대시보드에서 이메일 public signup 을 비활성화한다.
 - 가입은 오직 `/api/signup` 서버 라우트에서만 처리:
   - `process.env.INVITE_CODE` 와 상수 시간 비교 → 일치 시에만
   - service role key 로 만든 admin 클라이언트로 `auth.admin.createUser()` 호출
@@ -40,6 +39,12 @@
 - `INVITE_CODE`, `SUPABASE_SERVICE_ROLE_KEY` 에 **`NEXT_PUBLIC_` 접두사 절대 금지**
 - 클라이언트에서 `supabase.auth.signUp()` 절대 호출 금지 (로그인은 `signInWithPassword` OK)
 - Rate limit: IP 기준 in-memory Map (Vercel 서버리스는 인스턴스별 메모리가 분리되어 완전 차단 불가 — 무차별 대입 완화용)
+- **Supabase 대시보드의 "신규 가입 차단"(Enable email signups OFF) 은 사용하지 않는다.**
+  - Supabase 는 이 옵션을 OFF 로 두면 `signInWithPassword` 까지 422 로 함께 거부한다 (로그인 불가).
+  - 대신 **두 겹의 방어**로 가족 외 계정을 차단:
+    1. **profiles RLS**: INSERT 정책이 없어 anon/authenticated 클라이언트가 profiles 행을 만들 수 없다. `service_role` 을 쓰는 `/api/signup` 만 삽입 가능 (service_role 은 RLS 우회).
+    2. **`src/proxy.ts` 프로필 게이트**: 인증됐지만 profiles 행이 없는 사용자는 자동 로그아웃 후 `/login?reason=no_profile` 로 리다이렉트.
+  - 누군가 `supabase.auth.signUp()` 을 직접 호출해 auth.users 만 만들어도 profiles 가 없어 앱을 사용할 수 없다.
 - profiles: 닉네임(필수), 프로필 사진(Storage 업로드, 미설정 시 닉네임 첫 글자+개인색 아바타), 개인색
 - **개인색 팔레트 (고정 6색)**: `#378ADD`, `#1D9E75`, `#D85A30`, `#7F77DD`, `#BA7517`, `#D4537E`
   - 신규 가입 시 이미 사용 중인 색은 제외하고 남은 색에서 배정. 6명 초과 시 순환.

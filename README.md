@@ -56,9 +56,18 @@ cp .env.example .env.local
    - `service_role` → `SUPABASE_SERVICE_ROLE_KEY` **(서버 전용)**
 3. **SQL Editor** 를 열고 `supabase/migrations/0001_initial.sql` 전체를 붙여넣고 Run
 4. **Storage** 탭에서 `avatars`, `covers`, `vouchers` 버킷 생성 확인
-5. ⚠️ **Authentication → Providers → Email** 에서 **"Enable email signups" 를 OFF** 로 설정
-   → 클라이언트가 직접 `signUp()` 하는 경로를 원천 차단. 가입은 오직 서버 라우트로만.
-   (로그인용 이메일 인증은 계속 사용 — signInWithPassword 는 anon key 로 동작)
+5. ⚠️ **Authentication → Providers → Email → "Enable email signups"** 는 **ON 으로 둔다.**
+   Supabase 는 이 옵션을 OFF 로 두면 `signInWithPassword` 까지 422 로 함께 거부한다
+   (즉 로그인도 막힌다). 따라서 대시보드 레벨 차단은 사용하지 않고, 다음 **두 겹의**
+   대체 방어로 가족 외 계정을 차단한다:
+   - **`profiles` RLS**: INSERT 정책이 없어 anon/authenticated 클라이언트가
+     profiles 행을 만들 수 없다. `service_role` 을 쓰는 `/api/signup` 만 삽입 가능
+     (service_role 은 RLS 우회).
+   - **`src/proxy.ts` 프로필 게이트**: 인증됐지만 profiles 행이 없는 사용자는
+     자동 로그아웃 후 `/login?reason=no_profile` 로 리다이렉트.
+
+   결과적으로 누군가 `supabase.auth.signUp()` 을 직접 호출해 auth.users 만 만들어도
+   profiles 가 없어 앱을 사용할 수 없다.
 
 ### 3) Google Cloud (Maps Platform)
 1. https://console.cloud.google.com 에서 프로젝트 생성 + 결제 계정 연결 **(필수)**
