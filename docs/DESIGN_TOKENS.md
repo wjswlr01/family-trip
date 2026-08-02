@@ -209,6 +209,15 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 차량 실선 / 대중교통 16px 간격 점선 / 도보 8px 간격 짧은 점선. 하단에 같은 스타일의 범례를 둔다.
 Canvas API 에는 Tailwind 클래스를 못 쓰므로 `getComputedStyle` 로 토큰 값을 읽는다 (hex 하드코딩 금지 유지).
 
+### 7.8.1 경로 라벨 칩 (Phase 4)
+`components/map/route-label-layer.tsx`. 경로선 중간 지점에 뜨는 칩:
+`bg-card` + `border-hairline` + `rounded-badge` + `text-caption`(12px) + 12px 아이콘, 그림자 없음.
+대중교통은 `노선명 · 소요시간`(환승 시 `노선명 외 N개`), 차량·도보는 소요시간만.
+아이콘은 페리 `Ship` / 기차·전철 `TrainFront` / 버스 `Bus` / 차량 `Car` / 도보 `Footprints`.
+칩 DOM 은 React 가 그리고(토큰·아이콘 재사용) 위치·표시 여부만 `OverlayView.draw` 에서 계산한다.
+겹치면 우선순위(노선명 있는 라벨 > 소요시간 긴 라벨)가 낮은 쪽을 `visibility:hidden` 으로 숨기고,
+마커 순번을 가리지 않도록 마커 반경 18px 도 점유 영역으로 잡는다. 줌아웃하면 자연히 뒤 순위부터 사라진다.
+
 ### 7.9 `<BottomTabs />` (재작성)
 4탭 고정. 활성 라벨 13·600 accent, 비활성 14·400 muted. 높이 84 + 세이프에어리어 22.
 

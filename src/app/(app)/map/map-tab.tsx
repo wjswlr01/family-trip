@@ -7,12 +7,14 @@ import { BottomSheet, DayChip } from '@/components/ui';
 import { requireGoogleMapsKey } from '@/lib/env';
 import { tripDays, useCurrentTrip } from '@/lib/hooks/use-current-trip';
 import { useItinerary, type ItineraryItem } from '@/lib/hooks/use-itinerary';
-import { useDayRoutes } from '@/lib/hooks/use-day-routes';
+import { useDayRoutes, type DaySegment } from '@/lib/hooks/use-day-routes';
+import { RouteLabelLayer, type LabelIcon, type RouteLabel } from '@/components/map/route-label-layer';
 import {
   formatDistance,
   formatDuration,
   hasFerry,
   MODE_LABEL,
+  transitSummary,
   type TravelMode,
 } from '@/lib/routes/types';
 
@@ -22,6 +24,8 @@ const CATEGORY_LABEL = { food: '맛집', cafe: '카페', sight: '명소', etc: '
 type Libs = {
   Marker: typeof google.maps.Marker;
   Polyline: typeof google.maps.Polyline;
+  OverlayView: typeof google.maps.OverlayView;
+  LatLng: typeof google.maps.LatLng;
   LatLngBounds: typeof google.maps.LatLngBounds;
   SymbolPath: typeof google.maps.SymbolPath;
   encoding: typeof google.maps.geometry.encoding;
@@ -52,9 +56,8 @@ export function MapTab() {
 
   // ---- 지도 로드 (1회) ----
   const mapDivRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<google.maps.Map | null>(null);
-  const libsRef = useRef<Libs | null>(null);
-  const [mapReady, setMapReady] = useState(false);
+  const [map, setMap] = useState<google.maps.Map | null>(null);
+  const [libs, setLibs] = useState<Libs | null>(null);
   const [mapError, setMapError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -67,8 +70,8 @@ export function MapTab() {
           language: 'ko',
           region: 'AU',
         });
-        // 클래스마다 소속 라이브러리가 다르다 (Marker 는 'marker', LatLngBounds·
-        // SymbolPath 는 'core'). 전역 google.maps.* 대신 반환값을 그대로 쓴다.
+        // 클래스마다 소속 라이브러리가 다르다 (Marker 는 'marker', LatLng·
+        // LatLngBounds·SymbolPath 는 'core'). 전역 google.maps.* 대신 반환값을 쓴다.
         const [maps, marker, core, geometry] = await Promise.all([
           importLibrary('maps'),
           importLibrary('marker'),
@@ -76,21 +79,24 @@ export function MapTab() {
           importLibrary('geometry'),
         ]);
         if (cancelled || !mapDivRef.current) return;
-        libsRef.current = {
+        setLibs({
           Marker: marker.Marker,
           Polyline: maps.Polyline,
+          OverlayView: maps.OverlayView,
+          LatLng: core.LatLng,
           LatLngBounds: core.LatLngBounds,
           SymbolPath: core.SymbolPath,
           encoding: geometry.encoding,
-        };
-        mapRef.current = new maps.Map(mapDivRef.current, {
-          center: SYDNEY,
-          zoom: 12,
-          disableDefaultUI: true,
-          zoomControl: true,
-          clickableIcons: false,
         });
-        setMapReady(true);
+        setMap(
+          new maps.Map(mapDivRef.current, {
+            center: SYDNEY,
+            zoom: 12,
+            disableDefaultUI: true,
+            zoomControl: true,
+            clickableIcons: false,
+          }),
+        );
       } catch (e) {
         setMapError(e instanceof Error ? e.message : '지도를 불러오지 못했습니다');
       }
@@ -103,10 +109,26 @@ export function MapTab() {
   // ---- 마커 · 폴리라인 ----
   const overlaysRef = useRef<{ setMap: (m: google.maps.Map | null) => void }[]>([]);
 
+  const markerPositions = useMemo(
+    () => items.map((it) => ({ lat: it.place.lat, lng: it.place.lng })),
+    [items],
+  );
+
+  // 폴리라인 좌표는 선 그리기와 라벨 위치 계산에 모두 쓰인다. 한 번만 디코딩한다.
+  const paths = useMemo(() => {
+    if (!libs) return [];
+    return segments
+      .filter((seg) => seg.polyline)
+      .map((seg) => ({ seg, path: libs.encoding.decodePath(seg.polyline!) }));
+  }, [libs, segments]);
+
+  const labels = useMemo<RouteLabel[]>(
+    () => paths.flatMap(({ seg, path }) => labelFor(seg, path) ?? []),
+    [paths],
+  );
+
   useEffect(() => {
-    const map = mapRef.current;
-    const libs = libsRef.current;
-    if (!mapReady || !map || !libs) return;
+    if (!map || !libs) return;
 
     for (const o of overlaysRef.current) o.setMap(null);
     overlaysRef.current = [];
@@ -137,9 +159,7 @@ export function MapTab() {
       bounds.extend(position);
     });
 
-    for (const seg of segments) {
-      if (!seg.polyline) continue;
-      const path = libs.encoding.decodePath(seg.polyline);
+    for (const { seg, path } of paths) {
       const line = new libs.Polyline({ map, path, ...strokeFor(seg.mode) });
       overlaysRef.current.push(line);
       for (const p of path) bounds.extend(p);
@@ -150,7 +170,7 @@ export function MapTab() {
       // 장소가 하나뿐이면 fitBounds 가 과도하게 확대한다.
       if (items.length === 1) map.setZoom(15);
     }
-  }, [mapReady, items, segments]);
+  }, [map, libs, items, paths]);
 
   const selectedIndex = selected ? items.findIndex((it) => it.id === selected.id) : -1;
 
@@ -182,7 +202,16 @@ export function MapTab() {
           role="application"
           aria-label={`Day ${dayNo} 지도`}
         />
-        {(mapError || (mapReady && items.length === 0)) && (
+        {map && libs && (
+          <RouteLabelLayer
+            map={map}
+            overlayViewClass={libs.OverlayView}
+            latLngClass={libs.LatLng}
+            labels={labels}
+            blockers={markerPositions}
+          />
+        )}
+        {(mapError || (map && items.length === 0)) && (
           <div className="pointer-events-none absolute inset-x-6 top-6">
             <p className="rounded-card border border-hairline bg-card/95 p-4 text-center text-body-sm text-text-muted">
               {mapError ?? '이 날에 배치된 장소가 없어요.'}
@@ -233,12 +262,66 @@ function NextLegNote({
   const seg = segments.find((s) => s.fromItem.id === itemId);
   if (!seg || seg.status !== 'ready' || seg.durationSec === null) return null;
   const label = seg.mode === 'transit' && hasFerry(seg.transitLines) ? '페리' : MODE_LABEL[seg.mode];
+  // 지도 라벨은 첫 노선만 보여준다. 환승 전체는 여기서 확인한다.
+  const lines = seg.mode === 'transit' ? seg.transitLines : [];
   return (
-    <p className="text-body-sm text-text-muted">
-      다음 장소까지 {label} {formatDuration(seg.durationSec)}
-      {seg.distanceM !== null && ` · ${formatDistance(seg.distanceM)}`}
-    </p>
+    <>
+      <p className="text-body-sm text-text-muted">
+        다음 장소까지 {label} {formatDuration(seg.durationSec)}
+        {seg.distanceM !== null && ` · ${formatDistance(seg.distanceM)}`}
+      </p>
+      {lines.length > 0 && (
+        <p className="text-body-sm text-text-muted">{lines.map((l) => l.name).join(' → ')}</p>
+      )}
+    </>
   );
+}
+
+const ICON_BY_MODE = {
+  drive: 'drive',
+  transit: 'rail',
+  walk: 'walk',
+} satisfies Record<TravelMode, LabelIcon>;
+
+/** 이미 계산된 구간 정보만 쓴다 — 라벨 때문에 Routes API 를 다시 부르지 않는다. */
+function labelFor(seg: DaySegment, path: google.maps.LatLng[]): RouteLabel | null {
+  if (seg.status !== 'ready' || seg.durationSec === null) return null;
+  const position = midpoint(path);
+  if (!position) return null;
+  const duration = formatDuration(seg.durationSec);
+  const summary = seg.mode === 'transit' ? transitSummary(seg.transitLines) : null;
+  return {
+    key: seg.key,
+    position,
+    text: summary ? `${summary.text} · ${duration}` : duration,
+    icon: summary
+      ? summary.kind === 'other'
+        ? 'rail'
+        : summary.kind
+      : ICON_BY_MODE[seg.mode],
+    // 노선명이 있는 라벨이 정보량이 크다. 겹치면 이동시간이 짧아도 먼저 살린다.
+    priority: seg.durationSec + (summary ? 100_000 : 0),
+  };
+}
+
+/** 경로 길이의 절반에 가장 가까운 꼭짓점. 폴리라인이 촘촘해 이 정도로 충분하다. */
+function midpoint(path: google.maps.LatLng[]): google.maps.LatLngLiteral | null {
+  if (path.length === 0) return null;
+  const cumulative = [0];
+  for (let i = 1; i < path.length; i++) {
+    cumulative.push(cumulative[i - 1]! + planarDistance(path[i - 1]!, path[i]!));
+  }
+  const half = cumulative[cumulative.length - 1]! / 2;
+  let i = 0;
+  while (i < cumulative.length - 1 && cumulative[i]! < half) i++;
+  return path[i]!.toJSON();
+}
+
+/** 도시 규모에서는 경도를 위도로 보정한 평면 거리로 충분하다. */
+function planarDistance(a: google.maps.LatLng, b: google.maps.LatLng): number {
+  const dLat = b.lat() - a.lat();
+  const dLng = (b.lng() - a.lng()) * Math.cos((a.lat() * Math.PI) / 180);
+  return Math.hypot(dLat, dLng);
 }
 
 /** 선 스타일이 수단을 뜻한다는 걸 알려주는 최소한의 범례. */
