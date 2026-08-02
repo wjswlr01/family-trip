@@ -241,13 +241,22 @@ Canvas API 에는 Tailwind 클래스를 못 쓰므로 `getComputedStyle` 로 토
 
 ### 7.10 장소 상세 `/places/[id]` (Phase 6)
 `app/(app)/places/[id]/`. 상단 sticky 헤더(뒤로 `ChevronLeft` 44×44 + 장소명 1줄) →
-사진 캐러셀 → 이름·카테고리 배지·평점·주소 → 영업시간 → 메모 → 액션 2개 → 코멘트.
-- **`<PhotoCarousel />`** — `aspect-[4/3]`, `snap-x snap-mandatory` 가로 스와이프, 하단 도트
+사진 캐러셀 → 이름·배지(카테고리·평점·가격대)·요약·주소·연락처 → 편의정보 칩 → 영업시간 →
+메모 → 액션 2개 → 구글 리뷰 → 가족 코멘트.
+- **`<PhotoCarousel />`** — `aspect-[4/3]`, `snap-x snap-mandatory` 가로 스와이프, 최대 10장, 하단 도트
   (현재 `w-4 bg-white`, 나머지 `w-1.5 bg-white/60`). 사진이 없으면 `bg-hairline` + 카테고리 아이콘 40px.
-- **영업시간** — Place Details 의 `weekdayDescriptions`(월요일 시작) 를 그대로 나열하고 오늘 요일만
-  `text` + 600, 나머지는 muted. 오늘 판정은 여행지(시드니) 타임존 기준(`todayWeekdayIndex`).
+- **요약·연락처** — `editorialSummary` 는 배지 줄 아래 `body-sm` muted 한 문단. 전화(`tel:`)·웹사이트는
+  accent 색 인라인 링크, 값이 없으면 줄 자체를 렌더하지 않는다. 가격대는 `$`~`$$$$` (무료는 "무료").
+- **`<AmenityChips />`** — `rounded-pill` + hairline 테두리 + `caption`, 아이콘 14px muted.
+  구글이 **참**이라고 알려 준 항목만 렌더한다(false 와 "정보 없음" 을 구분하지 않는다).
+  주차는 무료/유료를 칩 하나로 합쳐 `무료 주차` 또는 `주차` 로만 표시.
+- **영업시간** — `weekdayDescriptions`(월요일 시작) 를 그대로 나열하고 오늘 요일만 `text` + 600,
+  나머지는 muted. 제목 옆 배지에 오늘치를 요약(휴무면 `danger-subtle`, 아니면 `accent-subtle`).
+  오늘 판정은 여행지(시드니) 타임존 기준(`todayWeekdayIndex`).
 - **액션 2개** — `h-12` 반반. 왼쪽 `구글맵 길찾기`(hairline 테두리, 목적지만 지정하는 딥링크),
   오른쪽은 미배치면 `일정에 추가`(accent), 이미 배치됐으면 `일정에서 보기`(accent-subtle).
+- **`<GoogleReviews />`** — 3개까지. 가족 코멘트(버블)와 헷갈리지 않도록 `구글 리뷰` 라벨을 달고
+  hairline 테두리 `rounded-card` 로 형태를 다르게 한다. 본문은 `line-clamp-5`.
 
 ### 7.11 `<CommentSection />` (Phase 6)
 `components/comments/comment-section.tsx`. 채팅 버블 목록 + 하단 고정 입력창.

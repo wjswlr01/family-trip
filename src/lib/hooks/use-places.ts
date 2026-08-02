@@ -2,7 +2,14 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
-import { placeExtras, type OpeningHours, type PlaceExtras } from '@/lib/places/api';
+import {
+  placeExtras,
+  DETAILS_VERSION,
+  type Amenities,
+  type OpeningHours,
+  type PlaceExtras,
+  type PlaceReview,
+} from '@/lib/places/api';
 
 export type PlaceCategory = 'food' | 'cafe' | 'sight' | 'etc';
 
@@ -21,6 +28,15 @@ export type SavedPlace = {
   photo_refs: string[] | null;
   opening_hours: OpeningHours | null;
   details_synced_at: string | null;
+  /** 채워 넣은 필드 집합의 버전. DETAILS_VERSION 보다 낮으면 상세 진입 시 1회 재동기화. */
+  details_version: number;
+  current_opening_hours: OpeningHours | null;
+  editorial_summary: string | null;
+  phone: string | null;
+  website_uri: string | null;
+  price_level: string | null;
+  amenities: Amenities | null;
+  reviews: PlaceReview[] | null;
   category: PlaceCategory;
   memo: string | null;
   created_by: string;
@@ -73,7 +89,6 @@ export type SavePlaceInput = {
   photo_ref: string | null;
   photo_refs: string[];
   opening_hours: OpeningHours | null;
-  details_synced_at: string;
   category: PlaceCategory;
   memo: string | null;
   created_by: string;
@@ -126,19 +141,21 @@ export function useUpdatePlace() {
 }
 
 /**
- * 0008 이전에 저장된 장소의 사진 목록·영업시간을 채운다.
+ * 상세 화면 전용 필드(사진 10장·리뷰·편의정보·연락처)를 채운다.
  *
- * 조회는 details_synced_at 이 비어 있을 때만 — 즉 장소당 딱 한 번이다.
- * 영업시간이 애초에 없는 장소(공원 등)도 있으므로 "opening_hours 가 null 인가"
- * 로는 재조회를 막을 수 없어 동기화 시각을 따로 남긴다.
+ * 조회 조건은 details_version < DETAILS_VERSION — 즉 필드 집합이 바뀔 때마다
+ * 장소당 딱 한 번이다. "opening_hours 가 null 인가" 로는 재조회를 막을 수 없다
+ * (영업시간이 애초에 없는 공원 같은 장소가 있다).
  */
 export function useSyncPlaceDetails(place: SavedPlace | undefined) {
-  const needsSync = !!place && !place.details_synced_at;
+  const qc = useQueryClient();
+  const needsSync = !!place && (place.details_version ?? 0) < DETAILS_VERSION;
   const placeId = place?.id;
   const googlePlaceId = place?.google_place_id;
+  const tripId = place?.trip_id;
 
   return useQuery<PlaceExtras>({
-    queryKey: ['place-extras', placeId],
+    queryKey: ['place-extras', placeId, DETAILS_VERSION],
     enabled: needsSync,
     staleTime: Infinity,
     retry: false,
@@ -150,12 +167,22 @@ export function useSyncPlaceDetails(place: SavedPlace | undefined) {
         .update({
           photo_refs: extras.photoNames,
           opening_hours: extras.openingHours,
+          current_opening_hours: extras.currentOpeningHours,
           rating: extras.rating,
           user_rating_count: extras.userRatingCount,
+          editorial_summary: extras.editorialSummary,
+          phone: extras.phone,
+          website_uri: extras.websiteUri,
+          price_level: extras.priceLevel,
+          amenities: extras.amenities,
+          reviews: extras.reviews,
           details_synced_at: new Date().toISOString(),
+          details_version: DETAILS_VERSION,
         })
         .eq('id', placeId!);
       if (error) throw error;
+      qc.invalidateQueries({ queryKey: ['place', placeId] });
+      qc.invalidateQueries({ queryKey: ['places', tripId] });
       return extras;
     },
   });

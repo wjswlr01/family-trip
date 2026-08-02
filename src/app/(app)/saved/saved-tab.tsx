@@ -90,7 +90,6 @@ export function SavedTab({ userId }: { userId: string }) {
         photo_ref: pickedDetails.photoName,
         photo_refs: pickedDetails.photoNames,
         opening_hours: pickedDetails.openingHours,
-        details_synced_at: new Date().toISOString(),
         category: input.category,
         memo: input.memo || null,
         created_by: userId,
