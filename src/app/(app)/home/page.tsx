@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { Avatar } from '@/components/ui';
+import { BookingsSection } from './bookings-section';
 
 export default async function HomePage() {
   const supabase = await createSupabaseServerClient();
@@ -33,8 +34,10 @@ export default async function HomePage() {
         </Link>
       </header>
 
+      <BookingsSection userId={user!.id} />
+
       <section className="rounded-card border border-dashed border-hairline bg-card p-5 text-center text-body-sm text-text-muted">
-        Phase 5 에서 여행 커버 · D-day · 가족 아바타 · 예약함 · 오늘/다음 일정이 조립됩니다.
+        Phase 5 에서 여행 커버 · D-day · 가족 아바타 · 오늘/다음 일정이 조립됩니다.
       </section>
     </div>
   );

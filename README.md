@@ -56,7 +56,11 @@ cp .env.example .env.local
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
    - `anon` public → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `service_role` → `SUPABASE_SERVICE_ROLE_KEY` **(서버 전용)**
-3. **SQL Editor** 를 열고 `supabase/migrations/0001_initial.sql` 전체를 붙여넣고 Run
+3. **SQL Editor** 를 열고 `supabase/migrations/` 의 파일을 **번호 순서대로 하나씩** Run
+   (`0001` → `0002` → `0003` → `0004`). 모두 여러 번 실행해도 안전하다.
+   ⚠️ `0003` 은 `booking_type` enum 에 `'flight'` 를 추가한다. Postgres 는 새 enum 값을
+   추가한 트랜잭션 안에서 그 값을 쓸 수 없으므로, `0003` 을 Run 해 커밋한 **뒤에**
+   `0004`(시드) 를 Run 해야 한다. 한 번에 붙여넣지 말 것.
 4. **Storage** 탭에서 `avatars`, `covers`, `vouchers` 버킷 생성 확인
 5. ⚠️ **Authentication → Providers → Email → "Enable email signups"** 는 **ON 으로 둔다.**
    Supabase 는 이 옵션을 OFF 로 두면 `signInWithPassword` 까지 422 로 함께 거부한다

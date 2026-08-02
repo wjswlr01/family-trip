@@ -30,7 +30,7 @@ export function useCurrentTrip() {
   });
 }
 
-/** trip 의 Day N 목록. day 1 = start_date. */
+/** trip 의 Day N 목록. Day 0 = start_date(출국일). */
 export function tripDays(trip: Trip): { day: number; date: Date; label: string }[] {
   const start = parseDate(trip.start_date);
   const end = parseDate(trip.end_date);
@@ -41,7 +41,7 @@ export function tripDays(trip: Trip): { day: number; date: Date; label: string }
     d.setDate(start.getDate() + i);
     if (d.getTime() > end.getTime()) break;
     days.push({
-      day: i + 1,
+      day: i,
       date: d,
       label: `${d.getMonth() + 1}.${d.getDate()} ${WEEKDAYS[d.getDay()]}`,
     });

@@ -52,8 +52,9 @@
 - 권한: 가족 전원 동일 — 장소 저장·일정 배치·예약 등록·코멘트 모두 가능
 
 ### 3.2 예약함
-- 유형: 렌트카 / 호텔 / 에어비앤비 / 투어 (enum)
+- 유형: 항공 / 렌트카 / 호텔 / 에어비앤비 / 투어 (enum)
 - 필드: 제목, 유형, 시작일시, 종료일시(선택), 예약번호(선택), 확인 링크 URL(선택), 바우처 파일(선택, PDF·이미지 → Supabase Storage)
+- **시각 규칙**: `start_at`/`end_at` 은 timestamptz 지만 항상 UTC 오프셋(+00)에 **현지 벽시계 시각**을 담고, 앱도 UTC 로 포맷한다. 한국에서 보든 시드니에서 보든 같은 숫자가 보이며, 출발지·도착지 타임존이 다른 항공편을 각각 현지 시각으로 표시할 수 있다. (`itinerary_items."time"` 이 이미 타임존 없는 벽시계 time 인 것과 규칙이 일치)
 - 카드 UI: 유형 아이콘 + 제목 + 날짜 + [예약 확인](링크 새 탭) + [바우처 보기](Storage 파일)
 - 렌트카 예약의 시작~종료 기간은 §3.4 이동수단 자동 제안에 사용된다
 
@@ -80,9 +81,10 @@
 ## 4. DB 스키마 (Supabase / Postgres, RLS 필수)
 - **profiles**: id(uuid, auth.users FK), nickname, avatar_url, color, created_at
 - **trips**: id, title, cover_url, start_date, end_date, created_by
-- **bookings**: id, trip_id, type(enum: rentcar|hotel|airbnb|tour), title, start_at, end_at, ref_no, link_url, voucher_path, created_by
+- **bookings**: id, trip_id, type(enum: flight|rentcar|hotel|airbnb|tour), title, start_at, end_at, ref_no, link_url, voucher_path, created_by
 - **places**: id, trip_id, google_place_id, name, lat, lng, address, rating, photo_ref, category(enum: food|cafe|sight|etc), memo, created_by
-- **itinerary_items**: id, trip_id, place_id FK, day_no(int), time(time), sort_hint, created_by
+- **itinerary_items**: id, trip_id, place_id FK, day_no(int, **0 부터** — Day 0 = 출국일), time(time), sort_hint, created_by
+- **day_notes**: id, trip_id, day_no, body, created_by — Day 별 개요 메모. itinerary_items 는 place_id 가 NOT NULL 이라 장소 없는 개요를 담을 수 없어 별도 테이블로 둔다. unique(trip_id, day_no)
 - **route_segments**: id, trip_id, day_no, from_item_id, to_item_id, mode(enum: drive|transit|walk), mode_override(bool), duration_sec, distance_m, polyline, computed_at
 - **comments**: id, place_id FK, author_id FK, body, created_at
 - **phrases** (Phase 7 추가): id, trip_id, source_text, translated_text, sort_order, is_default(bool), created_by, created_at

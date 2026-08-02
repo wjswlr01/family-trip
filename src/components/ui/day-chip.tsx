@@ -7,6 +7,7 @@ type Props = {
   dateLabel?: string; // "1.9 금"
   active?: boolean;
   onClick?: () => void;
+  ref?: React.Ref<HTMLButtonElement>;
 };
 
 /**
@@ -16,9 +17,10 @@ type Props = {
  *  - 비활성: 흰 배경 + hairline + radius-card(12)
  *  - 2줄: Day N / 날짜·요일
  */
-export function DayChip({ day, dateLabel, active = false, onClick }: Props) {
+export function DayChip({ day, dateLabel, active = false, onClick, ref }: Props) {
   return (
     <button
+      ref={ref}
       type="button"
       onClick={onClick}
       className={clsx(

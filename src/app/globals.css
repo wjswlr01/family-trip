@@ -115,6 +115,15 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* 스크롤바만 숨기고 스와이프는 유지 (Day 칩 가로 스크롤) */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* iOS 입력창 확대 방지 */
 input, select, textarea {
   font-size: 16px;

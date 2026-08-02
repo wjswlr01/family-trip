@@ -1,11 +1,12 @@
 'use client';
 
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { DayChip } from '@/components/ui';
 import { TimelineRow } from '@/components/itinerary/timeline-row';
 import { TransitPlaceholder } from '@/components/itinerary/transit-placeholder';
 import { ItineraryItemSheet } from '@/components/itinerary/item-sheet';
 import { tripDays, useCurrentTrip } from '@/lib/hooks/use-current-trip';
+import { useDayNotes } from '@/lib/hooks/use-day-notes';
 import {
   useDeleteItineraryItem,
   useItinerary,
@@ -17,11 +18,20 @@ export function ItineraryTab() {
   const tripQ = useCurrentTrip();
   const trip = tripQ.data ?? null;
   const itineraryQ = useItinerary(trip?.id);
+  const dayNotesQ = useDayNotes(trip?.id);
   const updateItem = useUpdateItineraryItem();
   const deleteItem = useDeleteItineraryItem();
 
   const days = trip ? tripDays(trip) : [];
-  const [dayNo, setDayNo] = useState(1);
+  const [dayNo, setDayNo] = useState(0);
+
+  // Day 가 10개라 390px 화면을 넘긴다 — 선택된 칩을 항상 보이도록 스크롤.
+  const chipRefs = useRef(new Map<number, HTMLButtonElement>());
+  useEffect(() => {
+    chipRefs.current
+      .get(dayNo)
+      ?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [dayNo, days.length]);
 
   const [editing, setEditing] = useState<ItineraryItem | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -70,15 +80,20 @@ export function ItineraryTab() {
   }
 
   const dayMeta = days.find((d) => d.day === dayNo);
+  const dayNote = dayNotesQ.data?.get(dayNo);
 
   return (
     <div className="flex flex-col">
       <div className="sticky top-0 z-10 border-b border-hairline bg-card px-6 pb-3 pt-3">
         <h1 className="pb-3 text-title-lg font-semibold text-text">일정</h1>
-        <div className="-mx-6 flex gap-2 overflow-x-auto px-6">
+        <div className="no-scrollbar -mx-6 flex snap-x gap-2 overflow-x-auto scroll-px-6 px-6">
           {days.map((d) => (
             <DayChip
               key={d.day}
+              ref={(el) => {
+                if (el) chipRefs.current.set(d.day, el);
+                else chipRefs.current.delete(d.day);
+              }}
               day={d.day}
               dateLabel={d.label}
               active={dayNo === d.day}
@@ -88,11 +103,12 @@ export function ItineraryTab() {
         </div>
       </div>
 
-      <div className="flex items-center justify-between px-6 pb-3 pt-3.5">
+      <div className="flex flex-col gap-1 px-6 pb-3 pt-3.5">
         <span className="text-body-sm text-text-muted">
           {dayMeta ? `${dayMeta.date.getMonth() + 1}월 ${dayMeta.date.getDate()}일 · ` : ''}
           장소 {items.length}곳
         </span>
+        {dayNote && <p className="text-body font-semibold text-text">{dayNote}</p>}
       </div>
 
       <div className="flex flex-col gap-2 px-6 pb-6">
@@ -135,7 +151,7 @@ export function ItineraryTab() {
         trip={trip}
         placeName={editing?.place.name ?? null}
         initial={{
-          day_no: editing?.day_no ?? 1,
+          day_no: editing?.day_no ?? 0,
           time: (editing?.time ?? '10:00:00').slice(0, 5),
         }}
         saving={updateItem.isPending || deleteItem.isPending}

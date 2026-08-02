@@ -1,19 +1,31 @@
 import clsx from 'clsx';
-import { type LucideIcon, Car, Building2, Home, Ticket, FileText, AlertTriangle } from 'lucide-react';
+import {
+  type LucideIcon,
+  Plane,
+  Car,
+  Building2,
+  Home,
+  Ticket,
+  FileText,
+  AlertTriangle,
+} from 'lucide-react';
 
-export type BookingType = 'rentcar' | 'hotel' | 'airbnb' | 'tour';
+export type BookingType = 'flight' | 'rentcar' | 'hotel' | 'airbnb' | 'tour';
 
 type Props = {
   type: BookingType;
   title: string;
   dateLabel: string; // "1.9 10:00 픽업 – 1.16 08:00 반납 · 시드니공항"
+  refNo?: string | null;
   hasVoucher?: boolean;
   linkLabel?: string; // 기본: "예약 내역 보기"
   onLinkClick?: () => void;
   onVoucherClick?: () => void;
+  onEdit?: () => void;
 };
 
-const TYPE_META: Record<BookingType, { label: string; Icon: LucideIcon }> = {
+export const BOOKING_TYPE_META: Record<BookingType, { label: string; Icon: LucideIcon }> = {
+  flight: { label: '항공', Icon: Plane },
   rentcar: { label: '렌터카', Icon: Car },
   hotel: { label: '호텔', Icon: Building2 },
   airbnb: { label: '에어비앤비', Icon: Home },
@@ -32,12 +44,14 @@ export function BookingRow({
   type,
   title,
   dateLabel,
+  refNo,
   hasVoucher = false,
   linkLabel = '예약 내역 보기',
   onLinkClick,
   onVoucherClick,
+  onEdit,
 }: Props) {
-  const { label, Icon } = TYPE_META[type];
+  const { label, Icon } = BOOKING_TYPE_META[type];
   return (
     <div className="flex gap-3 border-t border-hairline py-4">
       <div className="grid h-11 w-11 flex-none place-items-center rounded-card bg-mute text-text">
@@ -68,17 +82,30 @@ export function BookingRow({
           {title}
         </div>
         <div className="text-body-sm text-text-muted">{dateLabel}</div>
-        {onLinkClick && (
-          <button
-            type="button"
-            onClick={onLinkClick}
-            className={clsx(
-              'mt-0.5 self-start text-label font-semibold text-accent',
-              'min-h-11 -my-2 py-2', // 44 히트 확보 (시각 높이 유지)
+        {refNo && (
+          <div className="text-body-sm text-text-muted tabular">예약번호 {refNo}</div>
+        )}
+        {(onLinkClick || onEdit) && (
+          <div className="-my-2 mt-0.5 flex items-center gap-4">
+            {onLinkClick && (
+              <button
+                type="button"
+                onClick={onLinkClick}
+                className={clsx('text-label font-semibold text-accent', 'min-h-11 py-2')}
+              >
+                {linkLabel}
+              </button>
             )}
-          >
-            {linkLabel}
-          </button>
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                className="min-h-11 py-2 text-label font-semibold text-text-muted"
+              >
+                수정
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>

@@ -4,5 +4,5 @@ export { Avatar, type AvatarSize } from './avatar';
 export { AvatarStack } from './avatar-stack';
 export { DayChip } from './day-chip';
 export { PlaceCard, type PlaceCategory } from './place-card';
-export { BookingRow, type BookingType } from './booking-row';
+export { BookingRow, BOOKING_TYPE_META, type BookingType } from './booking-row';
 export { BottomSheet } from './bottom-sheet';

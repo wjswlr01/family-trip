@@ -21,7 +21,7 @@ type Props = {
  */
 export function AddToItinerarySheet({ open, onClose, trip, placeName, saving, onConfirm }: Props) {
   const days = trip ? tripDays(trip) : [];
-  const [dayNo, setDayNo] = useState<number>(1);
+  const [dayNo, setDayNo] = useState<number>(0);
   const [hour, setHour] = useState('10');
   const [minute, setMinute] = useState('00');
 
@@ -30,7 +30,7 @@ export function AddToItinerarySheet({ open, onClose, trip, placeName, saving, on
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
-      setDayNo(1);
+      setDayNo(0);
       setHour('10');
       setMinute('00');
     }
