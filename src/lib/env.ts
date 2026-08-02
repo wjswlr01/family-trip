@@ -11,6 +11,13 @@
 // - 서버 전용 변수는 브라우저에서 접근되면 명시적으로 에러를 던진다.
 //   (Next 는 NEXT_PUBLIC_ 접두어가 없는 변수를 클라이언트 번들에 넣지
 //    않으므로 실제로는 undefined 이지만, 개발 중 실수 방지용으로 가드.)
+//
+// ⚠️ Next.js 규칙 (중요) — 브라우저에서 읽히는 NEXT_PUBLIC_ 변수는
+//    **반드시 `process.env.NEXT_PUBLIC_XXX` 리터럴 형태로 접근**한다.
+//    `process.env[name]` 같은 동적 접근은 Next 의 빌드 시 정적 치환 대상이
+//    아니라서 클라이언트 번들에서 undefined 로 뜬다. 이 파일의 require*
+//    함수들이 예전에 헬퍼로 묶여 있었지만 그 버그 때문에 리터럴 접근으로
+//    풀어놓았다. 헬퍼로 다시 묶지 말 것.
 
 const isServer = typeof window === 'undefined';
 
@@ -97,34 +104,56 @@ export const serverEnv = {
 };
 
 // -------- 선택 변수 (사용 시점 검증) --------
+//
+// 반드시 리터럴 접근. 헬퍼로 묶어 `process.env[name]` 같은 동적 접근으로
+// 만들지 말 것 — Next 가 클라이언트 번들에서 값을 못 찾는다.
 
-function requireEnv(name: string, opts: { server: boolean }): string {
-  if (opts.server) assertServer(name);
-  const value = process.env[name];
-  if (!value || value.trim() === '') {
+/**
+ * 브라우저에서 Google Places/Maps JS 호출 시 사용.
+ * (사진 프록시 서버 라우트에서도 동일 키를 서버 쪽에서 사용한다.)
+ */
+export function requireGoogleMapsKey(): string {
+  const v = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+  if (!v || v.trim() === '') {
     throw new Error(
-      `[env] '${name}' 가 설정되지 않았습니다. .env.local 에 값을 추가하세요.`,
+      `[env] 'NEXT_PUBLIC_GOOGLE_MAPS_API_KEY' 가 설정되지 않았습니다. .env.local 에 값을 추가하세요.`,
     );
   }
-  return value;
+  return v;
 }
 
-/** 브라우저에서 Maps JS/Places 초기화 시 호출. */
-export function requireGoogleMapsKey(): string {
-  return requireEnv('NEXT_PUBLIC_GOOGLE_MAPS_API_KEY', { server: false });
-}
-
-/** 서버 라우트에서 Routes API 호출 시. */
+/** 서버 라우트에서 Routes API 호출 시 (Phase 4). */
 export function requireGoogleRoutesKey(): string {
-  return requireEnv('GOOGLE_ROUTES_API_KEY', { server: true });
+  assertServer('GOOGLE_ROUTES_API_KEY');
+  const v = process.env.GOOGLE_ROUTES_API_KEY;
+  if (!v || v.trim() === '') {
+    throw new Error(
+      `[env] 'GOOGLE_ROUTES_API_KEY' 가 설정되지 않았습니다. .env.local 에 값을 추가하세요.`,
+    );
+  }
+  return v;
 }
 
 /** 서버 라우트에서 Translation API 호출 시 (Phase 7). */
 export function requireGoogleTranslateKey(): string {
-  return requireEnv('GOOGLE_TRANSLATE_API_KEY', { server: true });
+  assertServer('GOOGLE_TRANSLATE_API_KEY');
+  const v = process.env.GOOGLE_TRANSLATE_API_KEY;
+  if (!v || v.trim() === '') {
+    throw new Error(
+      `[env] 'GOOGLE_TRANSLATE_API_KEY' 가 설정되지 않았습니다. .env.local 에 값을 추가하세요.`,
+    );
+  }
+  return v;
 }
 
 /** 서버 라우트에서 Vision API 호출 시 (Phase 7). */
 export function requireGoogleVisionKey(): string {
-  return requireEnv('GOOGLE_VISION_API_KEY', { server: true });
+  assertServer('GOOGLE_VISION_API_KEY');
+  const v = process.env.GOOGLE_VISION_API_KEY;
+  if (!v || v.trim() === '') {
+    throw new Error(
+      `[env] 'GOOGLE_VISION_API_KEY' 가 설정되지 않았습니다. .env.local 에 값을 추가하세요.`,
+    );
+  }
+  return v;
 }
