@@ -17,6 +17,8 @@ type Props = {
   title: string;
   dateLabel: string; // "1.9 10:00 픽업 – 1.16 08:00 반납 · 시드니공항"
   refNo?: string | null;
+  /** "A$1,234 (1,111,000원) · 1인당" — 금액 미입력이면 넘기지 않는다. */
+  amountLabel?: string | null;
   hasVoucher?: boolean;
   linkLabel?: string; // 기본: "예약 내역 보기"
   onLinkClick?: () => void;
@@ -45,6 +47,7 @@ export function BookingRow({
   title,
   dateLabel,
   refNo,
+  amountLabel,
   hasVoucher = false,
   linkLabel = '예약 내역 보기',
   onLinkClick,
@@ -84,6 +87,9 @@ export function BookingRow({
         <div className="text-body-sm text-text-muted">{dateLabel}</div>
         {refNo && (
           <div className="text-body-sm text-text-muted tabular">예약번호 {refNo}</div>
+        )}
+        {amountLabel && (
+          <div className="text-body-sm font-semibold text-text tabular">{amountLabel}</div>
         )}
         {(onLinkClick || onEdit) && (
           <div className="-my-2 mt-0.5 flex items-center gap-4">

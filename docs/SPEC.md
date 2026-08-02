@@ -19,13 +19,14 @@
 - 상태관리: React Query(서버 상태) + 최소한의 클라이언트 상태
 
 ## 2. 정보 구조 — 하단 탭 4개 (고정, 5번째 탭 금지)
-1. **홈**: 여행 커버 + D-day + 가족 아바타 목록 + [예약함 섹션] + 오늘/다음 일정 미리보기
+1. **홈**: 여행 커버 + D-day + 가족 아바타 목록 + [예산 요약] + [예약함 섹션] + 오늘/다음 일정 미리보기
 2. **일정**: Day 칩 전환 → 시간순 타임라인. 장소 카드 사이에 구간 이동정보(수단 아이콘·소요시간·거리) 자동 표시
 3. **지도**: Day별 색상 마커 + 선택한 Day의 경로 폴리라인. Day 칩으로 필터
 4. **저장**: Places 자동완성 검색 → 저장(맛집/카페/명소/기타 태그) → "일정에 넣기"(Day+시간 선택 바텀시트)
 
 - **장소 상세**: 사진·구글 평점·메모·"구글맵 길찾기" 딥링크·가족 코멘트(아바타+닉네임+시간)
 - **마이페이지**: 닉네임, 프로필 사진 업로드, 개인 색상(자동 배정, 변경 가능)
+- **예산** (Phase 8): 홈의 예산 요약 카드 → `/budget`. 탭은 4개로 고정이라 새 탭을 만들지 않는다.
 - **번역 FAB** (Phase 7): 모든 화면 우하단 고정 (bottom-right, 하단 탭 위 16px, 우측 16px)
 
 ## 3. 핵심 기능 명세
@@ -78,11 +79,20 @@
 - 표시: 프로필 아바타 + 닉네임 + 상대시간 + 내용, 채팅 버블 스타일
 - 일정 타임라인 카드에 해당 장소 코멘트 참여자 아바타를 겹침 표시(최대 3+n)
 
+### 3.6 계획 예산 (Phase 8)
+- 두 갈래를 한 화면에서 합산한다: **예약함 금액**(bookings.amount) + **직접 적은 예상 비용**(budget_items).
+- 예약 유형은 예산 분류에 대응한다: 항공→항공, 호텔·에어비앤비→숙소, 투어→투어, 렌트카→교통.
+- **환율 API 를 붙이지 않는다.** `trips.krw_per_aud` 를 가족이 앱에서 직접 고치고, 모든 금액에 원화 환산을 함께 보여 준다. 계획 단계의 어림 계산이라 실시간 정확도보다 "우리가 합의한 환율" 이 맞다.
+- 통화가 AUD·KRW 로 섞이므로 **합계는 AUD 로 모으고** 표시할 때 환율을 곱한다. 1인당 금액은 `trips.member_count` 로 나눈다.
+- 금액이 비어 있는 예약은 **"미정"** 으로 표시하고 합계에서 제외하되, 몇 건이 빠졌는지 항상 알린다 (합계를 과소평가한 채로 믿지 않게).
+
 ## 4. DB 스키마 (Supabase / Postgres, RLS 필수)
 - **profiles**: id(uuid, auth.users FK), nickname, avatar_url, color, created_at
-- **trips**: id, title, cover_url, start_date, end_date, member_count(int, default 6), created_by
+- **trips**: id, title, cover_url, start_date, end_date, member_count(int, default 6), krw_per_aud(numeric, default 900), created_by
+  - `krw_per_aud` = 예산 화면의 원화 환산 기준. 환율 API 대신 사용자가 앱에서 직접 고친다(§3.6).
   - `member_count` = 실제 여행 인원. 앱 가입자 수(profiles 행 수)와 다를 수 있어 별도로 둔다(앱 미사용 가족·유아 동반 등). 예산 기능의 1인당 금액 계산 기준.
-- **bookings**: id, trip_id, type(enum: flight|rentcar|hotel|airbnb|tour), title, start_at, end_at, ref_no, link_url, voucher_path, created_by
+- **bookings**: id, trip_id, type(enum: flight|rentcar|hotel|airbnb|tour), title, start_at, end_at, ref_no, link_url, voucher_path, amount(numeric, nullable), currency(text, 'AUD'|'KRW', default 'AUD'), amount_note, created_by
+  - `amount` 이 null = 아직 예약 전. 예산 합계에서 "미정" 으로 빠진다. `amount_note` 는 "1인당"·"총액"·"보증금 별도" 같은 금액의 단서.
 - **places**: id, trip_id, google_place_id, name, lat, lng, address, rating, user_rating_count, photo_ref, photo_refs(jsonb), opening_hours(jsonb), current_opening_hours(jsonb), editorial_summary, phone, website_uri, price_level, amenities(jsonb), reviews(jsonb), details_synced_at, details_version(int), category(enum: food|cafe|sight|etc), memo, created_by
   - `photo_refs` = 상세 화면 캐러셀용 사진 이름 배열, 최대 10장(`photo_ref` 는 그중 첫 장, 카드·마커가 계속 쓴다). `opening_hours` = `regularOpeningHours.weekdayDescriptions`(월요일 시작, 한국어), `current_opening_hours` = 공휴일 등 예외가 반영된 같은 형식. 표시할 때 current 를 우선한다.
   - `amenities` = 참인 항목만 담은 객체(`outdoorSeating`, `goodForChildren`, `allowsDogs`, `restroom`, `parking`, `freeParking`, `wheelchairAccessibleEntrance`, `reservable`, `serves*`). false 와 "정보 없음" 을 화면에서 똑같이 숨기므로 구분해 저장하지 않는다. `reviews` = 구글 리뷰 최대 5개(화면에는 3개).
@@ -95,8 +105,9 @@
   - `transit_lines` = 노선 요약(vehicle, name) 배열, `transit_steps` = 승·하차 정류장·시각·방면·정차 수 배열. 둘 다 같은 응답에서 필드마스크만 넓혀 받는다.
 - **comments**: id, place_id FK, author_id FK, body, created_at
 - **place_wishlist**: id, place_id FK, text, checked(bool), created_by FK, created_at — 맛집·카페 상세의 "먹을 것". 구글이 메뉴를 API 로 주지 않아 가족이 직접 적는다. 체크(먹었다)는 가족 누구나, 삭제는 적은 본인만.
+- **budget_items** (Phase 8 추가): id, trip_id, category(enum: flight|stay|tour|food|transport|shopping|etc), title, amount, currency, memo, day_no(nullable), created_by, created_at — 예약이 아닌 예상 비용(식비·교통·쇼핑 등). `day_no` 가 null 이면 여행 전체에 걸친 비용.
 - **phrases** (Phase 7 추가): id, trip_id, source_text, translated_text, sort_order, is_default(bool), created_by, created_at
-- RLS: 인증된 사용자(=가족)만 전체 읽기/쓰기. comments · place_wishlist 삭제는 작성 본인만. phrases 시드(is_default=true) 는 삭제 대신 숨김.
+- RLS: 인증된 사용자(=가족)만 전체 읽기/쓰기. comments · place_wishlist · budget_items 삭제는 작성 본인만. phrases 시드(is_default=true) 는 삭제 대신 숨김.
 
 ## 5. 환경변수 (.env.local — 값은 사용자가 직접 입력, 절대 하드코딩 금지)
 | 이름 | 노출 범위 | 용도 |

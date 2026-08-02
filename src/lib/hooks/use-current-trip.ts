@@ -11,6 +11,8 @@ export type Trip = {
   cover_url: string | null;
   /** 실제 여행 인원. 앱 가입자 수와 다를 수 있다 (예산 1인당 계산 기준). */
   member_count: number;
+  /** 예산 화면의 원화 환산 기준. 환율 API 대신 가족이 직접 정한다. */
+  krw_per_aud: number;
 };
 
 /** MVP: 첫 trip 을 "현재 여행" 으로 간주. 스키마는 여러 trip 지원. */
@@ -22,7 +24,7 @@ export function useCurrentTrip() {
       const supabase = createSupabaseBrowserClient();
       const { data, error } = await supabase
         .from('trips')
-        .select('id, title, start_date, end_date, cover_url, member_count')
+        .select('id, title, start_date, end_date, cover_url, member_count, krw_per_aud')
         .order('start_date', { ascending: true })
         .limit(1)
         .maybeSingle();
@@ -32,23 +34,20 @@ export function useCurrentTrip() {
   });
 }
 
-export function useUpdateTripMemberCount() {
+type TripPatch = Partial<Pick<Trip, 'member_count' | 'krw_per_aud'>>;
+
+export function useUpdateTrip() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, memberCount }: { id: string; memberCount: number }) => {
+    mutationFn: async ({ id, patch }: { id: string; patch: TripPatch }) => {
       const supabase = createSupabaseBrowserClient();
-      const { error } = await supabase
-        .from('trips')
-        .update({ member_count: memberCount })
-        .eq('id', id);
+      const { error } = await supabase.from('trips').update(patch).eq('id', id);
       if (error) throw error;
     },
-    onMutate: async ({ memberCount }) => {
+    onMutate: async ({ patch }) => {
       await qc.cancelQueries({ queryKey: ['current-trip'] });
       const prev = qc.getQueryData<Trip | null>(['current-trip']);
-      qc.setQueryData<Trip | null>(['current-trip'], (old) =>
-        old ? { ...old, member_count: memberCount } : old,
-      );
+      qc.setQueryData<Trip | null>(['current-trip'], (old) => (old ? { ...old, ...patch } : old));
       return { prev };
     },
     onError: (_e, _v, ctx) => {

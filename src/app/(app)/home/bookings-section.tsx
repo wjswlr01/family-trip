@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { BookingRow } from '@/components/ui';
 import { BookingSheet } from '@/components/bookings/booking-sheet';
 import { useCurrentTrip } from '@/lib/hooks/use-current-trip';
+import { formatMoney } from '@/lib/money';
 import {
   createVoucherSignedUrl,
   formatBookingRange,
@@ -124,19 +125,22 @@ export function BookingsSection({ userId }: { userId: string }) {
       ) : (
         <div className="flex flex-col">
           {bookings.map((b) => (
-            <BookingRow
-              key={b.id}
-              type={b.type}
-              title={b.title}
-              dateLabel={formatBookingRange(b.start_at, b.end_at)}
-              refNo={b.ref_no}
-              hasVoucher={!!b.voucher_path}
-              onVoucherClick={b.voucher_path ? () => onVoucherClick(b.voucher_path!) : undefined}
-              onLinkClick={
-                b.link_url ? () => window.open(b.link_url!, '_blank', 'noopener') : undefined
-              }
-              onEdit={() => openEdit(b)}
-            />
+            // 예산 화면에서 /home#booking-<id> 로 돌아오는 앵커.
+            <div key={b.id} id={`booking-${b.id}`} className="scroll-mt-4">
+              <BookingRow
+                type={b.type}
+                title={b.title}
+                dateLabel={formatBookingRange(b.start_at, b.end_at)}
+                refNo={b.ref_no}
+                amountLabel={amountLabel(b, trip?.krw_per_aud ?? 0)}
+                hasVoucher={!!b.voucher_path}
+                onVoucherClick={b.voucher_path ? () => onVoucherClick(b.voucher_path!) : undefined}
+                onLinkClick={
+                  b.link_url ? () => window.open(b.link_url!, '_blank', 'noopener') : undefined
+                }
+                onEdit={() => openEdit(b)}
+              />
+            </div>
           ))}
         </div>
       )}
@@ -160,6 +164,12 @@ export function BookingsSection({ userId }: { userId: string }) {
       />
     </section>
   );
+}
+
+function amountLabel(b: Booking, krwPerAud: number): string | null {
+  if (b.amount === null) return null;
+  const money = formatMoney(b.amount, b.currency, krwPerAud);
+  return b.amount_note ? `${money} · ${b.amount_note}` : money;
 }
 
 function Empty({ children }: { children: React.ReactNode }) {

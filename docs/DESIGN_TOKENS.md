@@ -146,7 +146,8 @@ Tailwind 기본 스케일 (`4/8/12/16/20/24 = p-1/p-2/p-3/p-4/p-5/p-6`) 을 그�
 `src/components/ui/` 에서 barrel export.
 ```ts
 import {
-  Avatar, AvatarStack, DayChip, PlaceCard, BookingRow, BottomSheet
+  Avatar, AvatarStack, DayChip, PlaceCard, BookingRow, BottomSheet,
+  Field, TextInput, CurrencyToggle
 } from '@/components/ui';
 ```
 그리고 `src/components/bottom-tabs.tsx` (4탭 고정).
@@ -186,6 +187,7 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 ### 7.5 `<BookingRow />`
 타입 아이콘 44×44, 배지 행(중립 타입 + PDF/warning). 제목 16·600, 날짜 14·400, "예약 내역 보기" 13·600 accent (44 히트 영역 확보).
 타입 아이콘: `rentcar=Car`, `hotel=Building2`, `airbnb=Home`, `tour=Ticket`.
+`amountLabel` 이 있으면 예약번호 아래에 굵은 `tabular` 한 줄 (`"A$1,234 (1,111,000원) · 1인당"`). 금액 미입력이면 줄 자체가 없다.
 
 ### 7.6 `<BottomSheet />`
 `rounded-sheet` 상단만, `shadow-sheet`, 그랩바 40×4 `bg-text-disabled`, ESC/scrim 클릭으로 닫힘, 하단 세이프에어리어 +26 확보.
@@ -283,6 +285,24 @@ Canvas API 에는 Tailwind 클래스를 못 쓰므로 `getComputedStyle` 로 토
 - 삭제는 본인 것만, 버블 옆 `Trash2` 32×32 (길게 누르기 대신 아이콘 — 오탭이 덜하다).
 - 입력창은 `fixed` + `bottom-[var(--spacing-tabbar)]`, `max-w-[480px]` 중앙 정렬, `bg-mute` 인풋 +
   accent 전송 버튼 44×44. 목록 하단에 `--spacing-tabbar + 24` 만큼 패딩을 둬 마지막 코멘트가 가리지 않게 한다.
+
+### 7.12 예산 `/budget` (Phase 8)
+`app/(app)/budget/`. 뒤로 버튼 sticky 헤더 → 총액 카드 → 환율 카드 → 카테고리 아코디언 → `항목 추가`.
+- **금액 표기** (`src/lib/money.ts`) — AUD 는 `A$1,234`, 원화는 `1,234,000원`, 둘 다 천 단위 구분 + `tabular`.
+  `formatMoney` 는 AUD 에 원화 환산을 괄호로 덧붙인다. 통화가 섞이므로 **합계는 AUD 로 모으고** 표시할 때 환율을 곱한다.
+- **총액 카드** — `title-lg` AUD + 그 아래 `body` 원화. 구분선 아래 `1인당 (N명)`.
+  미정이 있으면 `bg-warning-subtle` 안내 줄을 카드 안에 둔다 (합계 옆이 아니라 안 — 합계만 보고 믿지 않게).
+- **환율 카드** — 우측 숫자 입력 24폭 + "원". 타이핑하는 동안은 로컬 값으로 화면 전체를 즉시 다시 계산하고,
+  `onBlur` 에 한 번만 저장한다 (키 입력마다 쓰지 않는다). 저장은 `useUpdateTrip` 의 낙관적 갱신.
+- **카테고리 아코디언** — 카드 하나 안에 행을 쌓고 행 사이만 hairline. 한 번에 하나만 펼친다.
+  행 = 아이콘 타일 36×36 + 라벨·건수 + (미정 N건) + 우측 소계(AUD 위 / 원화 아래) + `ChevronDown` 회전.
+  펼친 목록은 `bg-mute/40` 로 한 단 들여쓴 느낌을 준다.
+- **항목 행** — 예약함에서 온 항목은 앞에 accent `Receipt` 아이콘을 달고 탭하면 `/home#booking-<id>` 로 이동한다.
+  직접 적은 항목은 탭하면 수정 시트가 열린다. 금액 미입력은 muted `미정`.
+- **`<BudgetItemSheet />`** — `components/budget/budget-item-sheet.tsx`. 분류 칩 7개 → 항목 → 금액+`<CurrencyToggle />`
+  → 일차(`여행 전체` + Day 칩) → 메모. 편집 모드에서만 삭제 버튼. 레이아웃은 `<BookingSheet />` 와 동일 규칙.
+- **홈 요약 카드** — 탭이 4개로 고정이라 예산은 홈에서 들어간다. `Wallet` 타일 + 총액(AUD + 원화) +
+  `1인당 … · 미정 N건` + `ChevronRight`.
 
 ---
 

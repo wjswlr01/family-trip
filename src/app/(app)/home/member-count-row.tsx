@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Minus, Plus, Users } from 'lucide-react';
-import { useCurrentTrip, useUpdateTripMemberCount } from '@/lib/hooks/use-current-trip';
+import { useCurrentTrip, useUpdateTrip } from '@/lib/hooks/use-current-trip';
 
 const MIN = 1;
 const MAX = 30;
@@ -10,7 +10,7 @@ const MAX = 30;
 export function MemberCountRow() {
   const tripQ = useCurrentTrip();
   const trip = tripQ.data ?? null;
-  const updateCount = useUpdateTripMemberCount();
+  const updateTrip = useUpdateTrip();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   if (!trip) return null;
@@ -21,7 +21,7 @@ export function MemberCountRow() {
     if (next < MIN || next > MAX) return;
     setErrorMsg(null);
     try {
-      await updateCount.mutateAsync({ id: trip.id, memberCount: next });
+      await updateTrip.mutateAsync({ id: trip.id, patch: { member_count: next } });
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : '인원 저장에 실패했습니다.');
     }

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { BookingType } from '@/components/ui';
+import type { Currency } from '@/lib/money';
 
 export type Booking = {
   id: string;
@@ -14,12 +15,17 @@ export type Booking = {
   ref_no: string | null;
   link_url: string | null;
   voucher_path: string | null;
+  /** 아직 예약 전이면 null — 예산 합계에서 "미정" 으로 빠진다. */
+  amount: number | null;
+  currency: Currency;
+  /** "1인당", "총액", "보증금 별도" 같은 금액의 단서. */
+  amount_note: string | null;
   created_by: string;
   created_at: string;
 };
 
 const COLUMNS =
-  'id, trip_id, type, title, start_at, end_at, ref_no, link_url, voucher_path, created_by, created_at';
+  'id, trip_id, type, title, start_at, end_at, ref_no, link_url, voucher_path, amount, currency, amount_note, created_by, created_at';
 
 export function useBookings(tripId: string | null | undefined) {
   return useQuery<Booking[]>({
@@ -46,6 +52,9 @@ export type BookingDraft = {
   ref_no: string | null;
   link_url: string | null;
   voucher_path: string | null;
+  amount: number | null;
+  currency: Currency;
+  amount_note: string | null;
 };
 
 export function useCreateBooking() {

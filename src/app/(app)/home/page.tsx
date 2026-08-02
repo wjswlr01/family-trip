@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { Avatar } from '@/components/ui';
 import { BookingsSection } from './bookings-section';
+import { BudgetSection } from './budget-section';
 import { MemberCountRow } from './member-count-row';
 
 export default async function HomePage() {
@@ -36,6 +37,8 @@ export default async function HomePage() {
       </header>
 
       <MemberCountRow />
+
+      <BudgetSection />
 
       <BookingsSection userId={user!.id} />
 

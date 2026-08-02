@@ -3,7 +3,15 @@
 import { useRef, useState } from 'react';
 import clsx from 'clsx';
 import { FileText, Paperclip, Trash2, X } from 'lucide-react';
-import { BottomSheet, BOOKING_TYPE_META, type BookingType } from '@/components/ui';
+import {
+  BottomSheet,
+  BOOKING_TYPE_META,
+  CurrencyToggle,
+  Field,
+  TextInput,
+  type BookingType,
+} from '@/components/ui';
+import type { Currency } from '@/lib/money';
 import {
   isoToLocalInput,
   localInputToIso,
@@ -34,6 +42,9 @@ export function BookingSheet({ open, onClose, booking, saving, onSubmit, onDelet
   const [linkUrl, setLinkUrl] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [dropVoucher, setDropVoucher] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState<Currency>('AUD');
+  const [amountNote, setAmountNote] = useState('');
 
   // 시트가 열리거나 편집 대상이 바뀔 때 초기화 (setState-during-render — React 19 권장)
   const openKey = open ? (booking?.id ?? 'new') : '';
@@ -49,12 +60,18 @@ export function BookingSheet({ open, onClose, booking, saving, onSubmit, onDelet
       setLinkUrl(booking?.link_url ?? '');
       setFile(null);
       setDropVoucher(false);
+      setAmount(booking?.amount != null ? String(booking.amount) : '');
+      setCurrency(booking?.currency ?? 'AUD');
+      setAmountNote(booking?.amount_note ?? '');
     }
   }
 
   const startIso = localInputToIso(startAt);
   const linkOk = !linkUrl.trim() || /^https?:\/\//i.test(linkUrl.trim());
-  const canSubmit = title.trim().length > 0 && startIso !== null && linkOk;
+  // 아직 예약 전이면 금액을 비워 둘 수 있다. 적었다면 0 이상의 숫자여야 한다.
+  const parsedAmount = amount.trim() ? Number(amount.trim()) : null;
+  const amountOk = parsedAmount === null || (Number.isFinite(parsedAmount) && parsedAmount >= 0);
+  const canSubmit = title.trim().length > 0 && startIso !== null && linkOk && amountOk;
 
   const existingVoucher = booking?.voucher_path && !dropVoucher ? booking.voucher_path : null;
 
@@ -69,6 +86,9 @@ export function BookingSheet({ open, onClose, booking, saving, onSubmit, onDelet
         ref_no: refNo.trim() || null,
         link_url: linkUrl.trim() || null,
         voucher_path: null, // 실제 경로는 호출부에서 업로드 후 채운다
+        amount: parsedAmount,
+        currency,
+        amount_note: amountNote.trim() || null,
       },
       file,
       dropVoucher,
@@ -142,6 +162,29 @@ export function BookingSheet({ open, onClose, booking, saving, onSubmit, onDelet
           )}
         </Field>
 
+        <Field label="금액 (선택 · 예약 전이면 비워 두세요)">
+          <div className="flex gap-2">
+            <TextInput
+              type="number"
+              value={amount}
+              onChange={setAmount}
+              placeholder="0"
+              invalid={!amountOk}
+              className="flex-1"
+            />
+            <CurrencyToggle value={currency} onChange={setCurrency} />
+          </div>
+          {!amountOk && <p className="text-body-sm text-danger">0 이상의 숫자를 입력하세요.</p>}
+        </Field>
+
+        <Field label="금액 메모 (선택)">
+          <TextInput
+            value={amountNote}
+            onChange={setAmountNote}
+            placeholder="예: 1인당, 총액, 보증금 별도"
+          />
+        </Field>
+
         <Field label="바우처 (선택 · PDF·이미지)">
           {file ? (
             <VoucherChip label={file.name} onRemove={() => setFile(null)} />
@@ -205,42 +248,6 @@ export function BookingSheet({ open, onClose, booking, saving, onSubmit, onDelet
         </button>
       </div>
     </BottomSheet>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-2">
-      <div className="text-label font-semibold text-text-muted">{label}</div>
-      {children}
-    </section>
-  );
-}
-
-function TextInput({
-  value,
-  onChange,
-  placeholder,
-  type = 'text',
-  invalid = false,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  type?: string;
-  invalid?: boolean;
-}) {
-  return (
-    <input
-      type={type}
-      value={value}
-      placeholder={placeholder}
-      onChange={(e) => onChange(e.target.value)}
-      className={clsx(
-        'h-13 w-full rounded-button border bg-card px-3.5 text-body text-text outline-none',
-        invalid ? 'border-danger' : value ? 'border-accent' : 'border-hairline',
-      )}
-    />
   );
 }
 
