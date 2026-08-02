@@ -198,6 +198,11 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 | `children` | ReactNode |
 | `footer?` | ReactNode |
 
+**지도 탭 마커 시트의 내용** — 80×80 `rounded-card` 썸네일(사진 → 없으면 정적 지도 → 실패 시
+카테고리 아이콘) 왼쪽, 오른쪽에 `n번째 · 카테고리` 배지 + 시각 + 평점(리뷰 수) + 주소.
+그 아래 다음 구간 이동 정보(수단·소요시간·환승 안내·길찾기 링크),
+맨 아래 `h-12` `상세 보기` 버튼(`accent-subtle`) → `/places/[id]`.
+
 ### 7.7 `<TransitSegment />` (Phase 4)
 타임라인 카드 사이의 이동 구간. `components/itinerary/transit-segment.tsx`.
 수단 아이콘(`drive=Car`, `transit=TrainFront`, `walk=Footprints`, 페리 포함 시 `Ship`) + `caption` 12·400 muted
@@ -244,7 +249,10 @@ Canvas API 에는 Tailwind 클래스를 못 쓰므로 `getComputedStyle` 로 토
 사진 캐러셀 → 이름·배지(카테고리·평점·가격대)·요약·주소·연락처 → 편의정보 칩 → 영업시간 →
 메모 → 액션 2개 → 구글 리뷰 → 가족 코멘트.
 - **`<PhotoCarousel />`** — `aspect-[4/3]`, `snap-x snap-mandatory` 가로 스와이프, 최대 10장, 하단 도트
-  (현재 `w-4 bg-white`, 나머지 `w-1.5 bg-white/60`). 사진이 없으면 `bg-hairline` + 카테고리 아이콘 40px.
+  (현재 `w-4 bg-white`, 나머지 `w-1.5 bg-white/60`).
+  사진이 없는 장소(자연보호구역 등 구글에 사진이 아예 없는 경우)는 정적 지도를 대표 이미지로 쓰고
+  좌하단에 "등록된 사진이 없어 지도로 대신 보여드려요" 캡션을 얹는다.
+  정적 지도까지 실패하면(키에 Maps Static API 미허용) `bg-hairline` + 카테고리 아이콘 40px.
 - **요약·연락처** — `editorialSummary` 는 배지 줄 아래 `body-sm` muted 한 문단. 전화(`tel:`)·웹사이트는
   accent 색 인라인 링크, 값이 없으면 줄 자체를 렌더하지 않는다. 가격대는 `$`~`$$$$` (무료는 "무료").
 - **`<AmenityChips />`** — `rounded-pill` + hairline 테두리 + `caption`, 아이콘 14px muted.

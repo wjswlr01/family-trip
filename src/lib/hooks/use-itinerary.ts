@@ -20,6 +20,7 @@ export type ItineraryItem = {
     lat: number;
     lng: number;
     rating: number | null;
+    user_rating_count: number | null;
     google_place_id: string;
     category: PlaceCategory;
     photo_ref: string | null;
@@ -35,7 +36,7 @@ export function useItinerary(tripId: string | null | undefined) {
       const { data, error } = await supabase
         .from('itinerary_items')
         .select(
-          'id, trip_id, place_id, day_no, time, sort_hint, created_by, created_at, place:places (id, name, address, lat, lng, rating, google_place_id, category, photo_ref)',
+          'id, trip_id, place_id, day_no, time, sort_hint, created_by, created_at, place:places (id, name, address, lat, lng, rating, user_rating_count, google_place_id, category, photo_ref)',
         )
         .eq('trip_id', tripId)
         .order('day_no', { ascending: true })
@@ -66,7 +67,7 @@ export function useAddItineraryItem() {
         .from('itinerary_items')
         .insert({ ...input, time: normalizeTime(input.time) })
         .select(
-          'id, trip_id, place_id, day_no, time, sort_hint, created_by, created_at, place:places (id, name, address, lat, lng, rating, google_place_id, category, photo_ref)',
+          'id, trip_id, place_id, day_no, time, sort_hint, created_by, created_at, place:places (id, name, address, lat, lng, rating, user_rating_count, google_place_id, category, photo_ref)',
         )
         .single();
       if (error) throw error;

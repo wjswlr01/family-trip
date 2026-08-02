@@ -1,9 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 import { importLibrary, setOptions } from '@googlemaps/js-api-loader';
-import { Star } from 'lucide-react';
+import { ChevronRight, Star } from 'lucide-react';
 import { BottomSheet, DayChip } from '@/components/ui';
+import { CATEGORY_ICON, CATEGORY_LABEL } from '@/components/places/category';
+import { photoUrl, staticMapUrl } from '@/lib/places/media';
 import { requireGoogleMapsKey } from '@/lib/env';
 import { tripDays, useCurrentTrip } from '@/lib/hooks/use-current-trip';
 import { useItinerary, type ItineraryItem } from '@/lib/hooks/use-itinerary';
@@ -22,7 +26,6 @@ import {
 } from '@/lib/routes/types';
 
 const SYDNEY = { lat: -33.8688, lng: 151.2093 };
-const CATEGORY_LABEL = { food: '맛집', cafe: '카페', sight: '명소', etc: '기타' };
 
 type Libs = {
   Marker: typeof google.maps.Marker;
@@ -42,6 +45,7 @@ export function MapTab() {
   const days = trip ? tripDays(trip) : [];
   const [dayNo, setDayNo] = useState(0);
   const [selected, setSelected] = useState<ItineraryItem | null>(null);
+  const router = useRouter();
 
   const { segments } = useDayRoutes(trip, dayNo);
 
@@ -231,26 +235,74 @@ export function MapTab() {
         title={selected?.place.name}
       >
         {selected && (
-          <div className="flex flex-col gap-2 pb-2">
-            <div className="flex items-center gap-2 text-body-sm text-text-muted">
-              <span className="rounded-badge bg-mute px-1.5 py-0.5 text-caption">
-                {selectedIndex + 1}번째 · {CATEGORY_LABEL[selected.place.category]}
-              </span>
-              <span className="tabular">{selected.time.slice(0, 5)}</span>
-              {selected.place.rating !== null && (
-                <span className="flex items-center gap-0.5 tabular">
-                  <Star className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  {selected.place.rating}
-                </span>
-              )}
+          <div className="flex flex-col gap-3 pb-2">
+            <div className="flex gap-3">
+              <PlaceThumb place={selected.place} />
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-text-muted">
+                  <span className="rounded-badge bg-mute px-1.5 py-0.5 text-caption">
+                    {selectedIndex + 1}번째 · {CATEGORY_LABEL[selected.place.category]}
+                  </span>
+                  <span className="tabular">{selected.time.slice(0, 5)}</span>
+                  {selected.place.rating !== null && (
+                    <span className="flex items-center gap-0.5 tabular">
+                      <Star className="h-3.5 w-3.5 text-warning" strokeWidth={1.5} />
+                      <span className="font-semibold text-text">{selected.place.rating}</span>
+                      {selected.place.user_rating_count !== null &&
+                        `(${selected.place.user_rating_count.toLocaleString('ko-KR')})`}
+                    </span>
+                  )}
+                </div>
+                {selected.place.address && (
+                  <p className="text-body-sm text-text">{selected.place.address}</p>
+                )}
+              </div>
             </div>
-            {selected.place.address && (
-              <p className="text-body text-text">{selected.place.address}</p>
-            )}
+
             <NextLegNote itemId={selected.id} segments={segments} />
+
+            <button
+              type="button"
+              onClick={() => router.push(`/places/${selected.place_id}`)}
+              className="flex h-12 items-center justify-center gap-1 rounded-button bg-accent-subtle text-body font-semibold text-accent"
+            >
+              상세 보기
+              <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
+            </button>
           </div>
         )}
       </BottomSheet>
+    </div>
+  );
+}
+
+/** 대표 사진 썸네일. 사진이 없으면 정적 지도, 그마저 실패하면 카테고리 아이콘. */
+function PlaceThumb({ place }: { place: ItineraryItem['place'] }) {
+  const [failed, setFailed] = useState(false);
+  const Icon = CATEGORY_ICON[place.category];
+  const src = place.photo_ref
+    ? photoUrl(place.photo_ref, 200)
+    : staticMapUrl(place.lat, place.lng);
+
+  if (failed) {
+    return (
+      <div className="grid h-20 w-20 flex-none place-items-center rounded-card bg-hairline text-text-muted">
+        <Icon className="h-6 w-6" strokeWidth={1.5} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative h-20 w-20 flex-none overflow-hidden rounded-card bg-hairline">
+      <Image
+        src={src}
+        alt={place.name}
+        fill
+        sizes="80px"
+        className="object-cover"
+        unoptimized
+        onError={() => setFailed(true)}
+      />
     </div>
   );
 }

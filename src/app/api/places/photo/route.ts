@@ -1,6 +1,7 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
 import { requireGoogleMapsKey } from '@/lib/env';
+import { callerReferer } from '@/lib/places/referer';
 
 export const runtime = 'nodejs';
 
@@ -29,14 +30,19 @@ export async function GET(req: Request) {
 
   let res: Response;
   try {
-    res = await fetch(upstream, { redirect: 'follow' });
+    res = await fetch(upstream, {
+      redirect: 'follow',
+      // 없으면 referrer 제한에 걸려 전부 403 이 된다. referer.ts 설명 참고.
+      headers: { Referer: callerReferer(req) },
+    });
   } catch {
     return NextResponse.json({ error: 'upstream fetch failed' }, { status: 502 });
   }
 
   if (!res.ok) {
+    // 403 이면 대개 이 도메인이 키의 referrer 허용 목록에 없는 것이다.
     return NextResponse.json(
-      { error: 'upstream returned error', status: res.status },
+      { error: 'upstream returned error', status: res.status, detail: await res.text() },
       { status: res.status === 404 ? 404 : 502 },
     );
   }

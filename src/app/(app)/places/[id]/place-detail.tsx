@@ -126,7 +126,12 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
         </h1>
       </header>
 
-      <PhotoCarousel photoRefs={photoRefs} alt={place.name} category={place.category} />
+      <PhotoCarousel
+        photoRefs={photoRefs}
+        alt={place.name}
+        category={place.category}
+        coords={{ lat: place.lat, lng: place.lng }}
+      />
 
       <section className="flex flex-col gap-2 px-6 pt-4">
         <h2 className="text-title font-semibold text-text">{place.name}</h2>

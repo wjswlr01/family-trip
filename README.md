@@ -81,14 +81,20 @@ cp .env.example .env.local
    - Maps JavaScript API
    - Places API (New)
    - Routes API
+   - Maps Static API *(사진 없는 장소의 대표 이미지 — 없으면 아이콘으로 대체된다)*
    - Cloud Translation API *(Phase 7)*
    - Cloud Vision API *(Phase 7)*
 3. **사용자 인증 정보 → API 키 만들기** — 여러 개를 만든다:
    - **브라우저용** (Maps JS / Places): HTTP referrer 제한
      - `http://localhost:3000/*`
      - `https://<vercel-도메인>/*`
-     - "API 제한사항" 에서 Maps JavaScript API, Places API 만 허용
+     - "API 제한사항" 에서 Maps JavaScript API, Places API, Maps Static API 허용
      - → `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`
+     - ⚠️ 이 키는 사진 프록시(`/api/places/photo`)와 정적 지도 프록시에서 **서버 쪽으로도**
+       쓴다. 서버 fetch 에는 Referer 가 없어 그냥 두면 referrer 제한에 걸려 전부
+       403 (`Requests from referer <empty> are blocked`) 이 된다. 그래서 프록시가 요청을
+       띄운 페이지 주소를 Referer 로 실어 보낸다 — **배포 도메인이 위 허용 목록에 없으면
+       사진이 한 장도 안 뜬다.**
    - **Routes 서버용**: API 제한사항 → Routes API 만 → `GOOGLE_ROUTES_API_KEY`
    - **Translate 서버용** *(Phase 7)*: API 제한사항 → Cloud Translation API 만 → `GOOGLE_TRANSLATE_API_KEY`
    - **Vision 서버용** *(Phase 7)*: API 제한사항 → Cloud Vision API 만 → `GOOGLE_VISION_API_KEY`
@@ -219,7 +225,8 @@ Vercel 은 DB 를 건드리지 않는다. Supabase SQL Editor 에서 `supabase/m
    - Redirect URLs 에 `https://<vercel-도메인>/**` 추가 (`http://localhost:3000/**` 는 남겨 둔다)
 2. **Google Cloud → Credentials → 브라우저용 키 → 애플리케이션 제한사항**
    - referrer 허용 목록에 `https://<vercel-도메인>/*` 추가
-   - 이걸 빼먹으면 지도·장소 검색만 조용히 실패한다 (`RefererNotAllowedMapError`)
+   - 이걸 빼먹으면 지도·장소 검색이 조용히 실패하고(`RefererNotAllowedMapError`),
+     **사진도 한 장도 뜨지 않는다** — 프록시가 이 도메인을 Referer 로 보내기 때문이다.
 3. 스모크 테스트 — 실제 배포 도메인에서 한 번씩 눌러 본다:
    초대 코드로 가입 → 로그인 → 저장 탭에서 장소 검색·저장 → 일정 배치 →
    지도 탭 경로선 → 장소 상세 진입(사진·영업시간) → 코멘트 작성·삭제

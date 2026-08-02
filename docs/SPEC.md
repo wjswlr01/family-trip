@@ -103,13 +103,19 @@
 | `NEXT_PUBLIC_SUPABASE_URL` | 클라이언트 | Supabase 프로젝트 URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | 클라이언트 | Supabase anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | **서버 전용** | admin 작업(가입 등) |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | 클라이언트 | Maps JS / Places (referrer 제한) |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | 클라이언트 | Maps JS / Places / Maps Static (referrer 제한) |
 | `GOOGLE_ROUTES_API_KEY` | **서버 전용** | Routes API |
 | `GOOGLE_TRANSLATE_API_KEY` | **서버 전용** | Translation API (Phase 7) |
 | `GOOGLE_VISION_API_KEY` | **서버 전용** | Vision API TEXT_DETECTION (Phase 7) |
 | `INVITE_CODE` | **서버 전용** | 가입 초대 코드 |
 
 **"서버 전용" 항목에 `NEXT_PUBLIC_` 접두사 절대 금지.**
+
+**이미지 프록시와 referrer 제한** — `/api/places/photo`(장소 사진)와 `/api/places/staticmap`
+(사진 없는 장소의 대표 지도)은 브라우저 키를 **서버에서** 쓴다. 서버 fetch 에는 Referer 가
+없어 그대로 두면 Google 이 전부 403 으로 막는다(`Requests from referer <empty> are blocked`).
+두 라우트는 요청을 띄운 페이지 주소를 Referer 로 실어 보낸다(`lib/places/referer.ts`) —
+따라서 **배포 도메인이 키의 referrer 허용 목록에 반드시 있어야 사진이 뜬다.**
 
 ## 6. 진행 방식 — 단계별 승인 게이트 (반드시 준수)
 각 Phase 완료 시 멈추고 결과 요약 + 실행 확인 방법을 보고한 뒤, 사용자 승인 후 다음 Phase 로 진행한다.
