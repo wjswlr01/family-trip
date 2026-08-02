@@ -27,10 +27,12 @@
 │   │   └── layout.tsx
 │   ├── components/            # UI 컴포넌트 (BottomTabs, Providers)
 │   ├── lib/
+│   │   ├── env.ts             # 환경 변수 검증 (필수는 부팅 시, Google 키는 사용 시)
 │   │   ├── palette.ts         # 개인색 팔레트 (고정 6색)
 │   │   ├── rate-limit.ts      # IP 기반 in-memory rate limit
 │   │   └── supabase/          # browser · server · admin · middleware
-│   └── middleware.ts          # 세션 갱신 + 라우트 가드
+│   ├── instrumentation.ts     # 서버 부팅 시 env 검증 훅
+│   └── proxy.ts               # (Next 16) 세션 갱신 + 라우트 가드 + 프로필 게이트
 ├── supabase/migrations/       # Postgres 스키마 + RLS
 ├── docs/SPEC.md               # 정본 스펙 (Phase 7 포함)
 ├── public/                    # 정적 자산
@@ -101,6 +103,56 @@ insert into public.trips (title, start_date, end_date, created_by)
 values ('시드니 가족여행', '2026-xx-xx', '2026-xx-xx', '<나의 profile id>');
 ```
 Phase 5 홈 탭 조립 단계에서 이 trip 이 존재한다고 가정한다.
+
+---
+
+## 환경변수 복구
+
+**`.env.local` 은 `.gitignore` 에 등록되어 있어 git 에 포함되지 않습니다.
+실수로 삭제하면 저장소나 GitHub 로 복구할 수 없습니다. 각 값을 다시 발급/복사해야 합니다.**
+
+앱 시작 시 `src/lib/env.ts` 가 필수 변수 존재를 검사하고, 누락된 것이 있으면 어떤 변수가 없는지 한 번에 나열하며 부팅을 중단합니다:
+
+```
+[env] 다음 환경 변수가 비어 있습니다 (서버):
+  - NEXT_PUBLIC_SUPABASE_URL
+  - INVITE_CODE
+
+해결: 프로젝트 루트에 .env.local 을 만들고 값을 채우세요.
+자세한 절차는 README 의 "환경변수 복구" 섹션 참고.
+```
+
+### 각 값을 다시 얻는 방법
+| 변수 | 위치 | 필요 시점 |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase 대시보드 → Project Settings → API → **Project URL** | 앱 시작 시 필수 |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase 대시보드 → Project Settings → API → **Project API keys → `anon` `public`** | 앱 시작 시 필수 |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase 대시보드 → Project Settings → API → **Project API keys → `service_role`** (Reveal 클릭) | 앱 시작 시 필수 |
+| `INVITE_CODE` | 가족이 정한 문자열 (분실 시 새 값 정하고 재공유) | 앱 시작 시 필수 |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Google Cloud Console → APIs & Services → **Credentials** (브라우저용 키) | Phase 3~4 사용 시 |
+| `GOOGLE_ROUTES_API_KEY` | Google Cloud Console → APIs & Services → **Credentials** (서버용 키) | Phase 4 사용 시 |
+| `GOOGLE_TRANSLATE_API_KEY` | Google Cloud Console → Credentials + Translation API 활성화 | Phase 7 사용 시 |
+| `GOOGLE_VISION_API_KEY` | Google Cloud Console → Credentials + Vision API 활성화 | Phase 7 사용 시 |
+
+Google 키 4개는 없어도 앱은 뜹니다. 해당 기능(Places/Routes/Translate/Vision) 을 실행하는 순간
+`[env] '<KEY_NAME>' 가 설정되지 않았습니다.` 에러가 발생합니다.
+
+### 파일을 만드는 명령
+```bash
+cd "$(git rev-parse --show-toplevel)"   # 프로젝트 루트로 이동
+cp .env.example .env.local              # 없을 때만 (기존 파일을 덮어쓰지 않도록)
+nano .env.local                         # 편집 (저장: Ctrl+O, Enter / 종료: Ctrl+X)
+```
+
+> **`TextEdit` 사용 비권장** — 기본 저장 포맷이 `.rtf` 또는 확장자가 붙은 `.env.local.txt`
+> 로 저장되기 쉬워 Next.js 가 파일을 인식하지 못합니다. `nano`, `vim`, VS Code (터미널에서
+> `code .env.local`), 혹은 다른 코드 에디터를 사용하세요.
+
+파일이 잘 만들어졌는지 빠른 확인:
+```bash
+ls -la .env.local              # 정확히 ".env.local" 이어야 함 (.txt 안 붙게)
+grep -c '^INVITE_CODE=' .env.local   # 1 이어야 함
+```
 
 ---
 

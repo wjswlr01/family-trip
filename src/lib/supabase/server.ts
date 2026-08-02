@@ -1,26 +1,23 @@
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
+import { clientEnv } from '@/lib/env';
 
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options);
-            });
-          } catch {
-            // Server Component 에서 호출된 경우 무시 — 세션 갱신은 middleware 가 담당.
-          }
-        },
+  return createServerClient(clientEnv.SUPABASE_URL, clientEnv.SUPABASE_ANON_KEY, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) => {
+            cookieStore.set(name, value, options);
+          });
+        } catch {
+          // Server Component 에서 호출된 경우 무시 — 세션 갱신은 middleware 가 담당.
+        }
       },
     },
-  );
+  });
 }

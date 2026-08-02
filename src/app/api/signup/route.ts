@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { pickNextColor } from '@/lib/palette';
+import { serverEnv } from '@/lib/env';
 
 export const runtime = 'nodejs';
 
@@ -66,12 +67,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: '닉네임은 20자 이하로 입력하세요.' }, { status: 400 });
   }
 
-  const inviteEnv = process.env.INVITE_CODE;
-  if (!inviteEnv) {
-    console.error('[signup] INVITE_CODE not configured');
-    return NextResponse.json({ error: '서버 설정 오류입니다.' }, { status: 500 });
-  }
-  if (!timingSafeStringEqual(inviteStr, inviteEnv)) {
+  if (!timingSafeStringEqual(inviteStr, serverEnv.INVITE_CODE)) {
     return NextResponse.json({ error: '초대 코드가 올바르지 않습니다.' }, { status: 403 });
   }
 
