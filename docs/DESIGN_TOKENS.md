@@ -180,7 +180,8 @@ import {
 
 ### 7.4 `<PlaceCard />`
 padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×56 (또는 시간 슬롯). 제목 16·600 최대 2줄. 아바타 스택 sm + 코멘트 카운트.
-카테고리 아이콘: `food=Utensils`, `cafe=Coffee`, `sight=Landmark`, `etc=MapPin`.
+카테고리 아이콘·라벨은 `components/places/category.ts` 공용 맵: `food=Utensils/맛집`, `cafe=Coffee/카페`, `sight=Landmark/명소`, `etc=MapPin/기타`.
+`onClick` 이 있으면 **카드 전체가 아니라 아이콘·제목 영역만** button 이 된다 — children 으로 액션 버튼이 들어오므로 카드를 통째로 감싸면 버튼이 중첩된다.
 
 ### 7.5 `<BookingRow />`
 타입 아이콘 44×44, 배지 행(중립 타입 + PDF/warning). 제목 16·600, 날짜 14·400, "예약 내역 보기" 13·600 accent (44 히트 영역 확보).
@@ -235,6 +236,27 @@ Canvas API 에는 Tailwind 클래스를 못 쓰므로 `getComputedStyle` 로 토
 
 ### 7.9 `<BottomTabs />` (재작성)
 4탭 고정. 활성 라벨 13·600 accent, 비활성 14·400 muted. 높이 84 + 세이프에어리어 22.
+높이는 `--spacing-tabbar`(= `env(safe-area-inset-bottom) + 75px`) 로도 노출한다. 화면 하단에 고정하는
+요소(장소 상세의 코멘트 입력창)는 이 값만큼 띄운다.
+
+### 7.10 장소 상세 `/places/[id]` (Phase 6)
+`app/(app)/places/[id]/`. 상단 sticky 헤더(뒤로 `ChevronLeft` 44×44 + 장소명 1줄) →
+사진 캐러셀 → 이름·카테고리 배지·평점·주소 → 영업시간 → 메모 → 액션 2개 → 코멘트.
+- **`<PhotoCarousel />`** — `aspect-[4/3]`, `snap-x snap-mandatory` 가로 스와이프, 하단 도트
+  (현재 `w-4 bg-white`, 나머지 `w-1.5 bg-white/60`). 사진이 없으면 `bg-hairline` + 카테고리 아이콘 40px.
+- **영업시간** — Place Details 의 `weekdayDescriptions`(월요일 시작) 를 그대로 나열하고 오늘 요일만
+  `text` + 600, 나머지는 muted. 오늘 판정은 여행지(시드니) 타임존 기준(`todayWeekdayIndex`).
+- **액션 2개** — `h-12` 반반. 왼쪽 `구글맵 길찾기`(hairline 테두리, 목적지만 지정하는 딥링크),
+  오른쪽은 미배치면 `일정에 추가`(accent), 이미 배치됐으면 `일정에서 보기`(accent-subtle).
+
+### 7.11 `<CommentSection />` (Phase 6)
+`components/comments/comment-section.tsx`. 채팅 버블 목록 + 하단 고정 입력창.
+- 버블 최대폭 248, `rounded-card`. 본인은 우측 정렬 + `bg-accent-subtle`, 남은 좌측 + `bg-card` + hairline
+  + `<Avatar size="md" />`. 머리말은 `micro`(11) muted 로 `닉네임 · 상대시간`.
+- 낙관적으로 추가된 행은 `opacity-60`, 삭제 아이콘은 서버 응답 후에 나타난다.
+- 삭제는 본인 것만, 버블 옆 `Trash2` 32×32 (길게 누르기 대신 아이콘 — 오탭이 덜하다).
+- 입력창은 `fixed` + `bottom-[var(--spacing-tabbar)]`, `max-w-[480px]` 중앙 정렬, `bg-mute` 인풋 +
+  accent 전송 버튼 44×44. 목록 하단에 `--spacing-tabbar + 24` 만큼 패딩을 둬 마지막 코멘트가 가리지 않게 한다.
 
 ---
 

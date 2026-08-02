@@ -111,6 +111,11 @@ export function directionsUrl(
   return `https://www.google.com/maps/dir/?${query}`;
 }
 
+/** 출발지를 비운 딥링크 — 구글맵이 현재 위치에서 길을 찾는다 (장소 상세용). */
+export function destinationUrl(to: { lat: number; lng: number }): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}`;
+}
+
 /** "차량 12분 · 5.4km" 의 뒷부분. */
 export function formatDuration(sec: number): string {
   const min = Math.max(1, Math.round(sec / 60));

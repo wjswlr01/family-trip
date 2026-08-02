@@ -1,5 +1,6 @@
 import clsx from 'clsx';
-import { type LucideIcon, MessageCircle, Utensils, Coffee, MapPin, Landmark } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
+import { CATEGORY_ICON } from '@/components/places/category';
 import { AvatarStack } from './avatar-stack';
 
 export type PlaceCategory = 'food' | 'cafe' | 'sight' | 'etc';
@@ -16,13 +17,6 @@ type Props = {
   onClick?: () => void;
   compact?: boolean;
   children?: React.ReactNode; // 카테고리 배지 아래 액션 버튼 등
-};
-
-const CATEGORY_ICON: Record<PlaceCategory, LucideIcon> = {
-  food: Utensils,
-  cafe: Coffee,
-  sight: Landmark,
-  etc: MapPin,
 };
 
 /**
@@ -47,19 +41,19 @@ export function PlaceCard({
 }: Props) {
   const Icon = CATEGORY_ICON[category];
   const clickable = !!onClick;
-  const Root = clickable ? 'button' : 'div';
+  // children 에 액션 버튼이 들어오므로 카드 전체를 button 으로 감싸면 버튼이 중첩된다.
+  // 대신 아이콘·제목 영역만 탭 타깃으로 만든다.
+  const Head = clickable ? 'button' : 'div';
 
   return (
-    <Root
-      {...(clickable
-        ? { type: 'button' as const, onClick }
-        : {})}
-      className={clsx(
-        'flex w-full flex-col gap-2.5 rounded-card border border-hairline bg-card p-3.5 text-left transition-colors',
-        clickable && 'active:bg-mute',
-      )}
-    >
-      <div className="flex gap-3">
+    <div className="flex w-full flex-col gap-2.5 rounded-card border border-hairline bg-card p-3.5 text-left">
+      <Head
+        {...(clickable ? { type: 'button' as const, onClick } : {})}
+        className={clsx(
+          'flex w-full gap-3 rounded-card text-left transition-colors',
+          clickable && 'active:bg-mute',
+        )}
+      >
         {timeSlot ? (
           <div className="flex w-14 flex-none flex-col items-center gap-1 pt-1">
             <span className="text-label font-semibold text-text">{timeSlot}</span>
@@ -89,9 +83,9 @@ export function PlaceCard({
             </div>
           )}
         </div>
-      </div>
+      </Head>
 
       {children}
-    </Root>
+    </div>
   );
 }

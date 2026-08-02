@@ -4,8 +4,8 @@
 
 import { requireGoogleMapsKey } from '@/lib/env';
 import type { SessionToken } from './session';
-import type { Prediction, PlaceDetails } from './types';
-export type { Prediction, PlaceDetails } from './types';
+import type { Prediction, PlaceDetails, PlaceExtras } from './types';
+export type { Prediction, PlaceDetails, PlaceExtras, OpeningHours } from './types';
 
 // 시드니 중심 + 50km 반경 — SPEC 이 지정한 locationBias
 const SYDNEY_BIAS = {
@@ -81,6 +81,7 @@ export async function placeDetails(
     'photos',
     'primaryType',
     'types',
+    'regularOpeningHours',
   ].join(',');
 
   const url = `${DETAILS_URL(placeId)}?languageCode=${LANG}&regionCode=${REGION}&sessionToken=${encodeURIComponent(sessionToken)}`;
@@ -99,17 +100,54 @@ export async function placeDetails(
   }
 
   const body = (await res.json()) as RawPlaceDetails;
+  const extras = readExtras(body);
   return {
     id: body.id,
     displayName: body.displayName?.text ?? '',
     formattedAddress: body.formattedAddress ?? '',
     lat: body.location?.latitude ?? 0,
     lng: body.location?.longitude ?? 0,
-    rating: typeof body.rating === 'number' ? body.rating : null,
-    userRatingCount: typeof body.userRatingCount === 'number' ? body.userRatingCount : null,
     primaryType: body.primaryType ?? null,
     types: body.types ?? [],
-    photoName: body.photos?.[0]?.name ?? null,
+    photoName: extras.photoNames[0] ?? null,
+    ...extras,
+  };
+}
+
+/**
+ * 사진 목록 + 영업시간만 다시 조회한다. 0008 이전에 저장된 장소를 상세 화면에서
+ * 처음 열 때 딱 한 번 호출한다 (이후에는 places.details_synced_at 이 막는다).
+ *
+ * autocomplete 세션과 무관한 단독 조회라 sessionToken 을 붙이지 않는다 —
+ * 붙이면 열려 있지도 않은 세션을 참조해 과금 단위만 흐려진다.
+ */
+export async function placeExtras(placeId: string, signal?: AbortSignal): Promise<PlaceExtras> {
+  const key = requireGoogleMapsKey();
+  const url = `${DETAILS_URL(placeId)}?languageCode=${LANG}&regionCode=${REGION}`;
+
+  const res = await fetch(url, {
+    method: 'GET',
+    signal,
+    headers: {
+      'X-Goog-Api-Key': key,
+      'X-Goog-FieldMask': 'photos,regularOpeningHours,rating,userRatingCount',
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error(`place extras failed: ${res.status}`);
+  }
+
+  return readExtras((await res.json()) as RawPlaceDetails);
+}
+
+function readExtras(body: RawPlaceDetails): PlaceExtras {
+  const descriptions = body.regularOpeningHours?.weekdayDescriptions ?? [];
+  return {
+    photoNames: (body.photos ?? []).map((p) => p.name).filter((n): n is string => !!n),
+    openingHours: descriptions.length > 0 ? { weekdayDescriptions: descriptions } : null,
+    rating: typeof body.rating === 'number' ? body.rating : null,
+    userRatingCount: typeof body.userRatingCount === 'number' ? body.userRatingCount : null,
   };
 }
 
@@ -151,4 +189,5 @@ type RawPlaceDetails = {
   primaryType?: string;
   types?: string[];
   photos?: { name?: string }[];
+  regularOpeningHours?: { weekdayDescriptions?: string[] };
 };

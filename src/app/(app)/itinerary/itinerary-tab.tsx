@@ -1,11 +1,13 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { DayChip } from '@/components/ui';
 import { TimelineRow } from '@/components/itinerary/timeline-row';
 import { TransitSegment } from '@/components/itinerary/transit-segment';
 import { ItineraryItemSheet } from '@/components/itinerary/item-sheet';
 import { tripDays, useCurrentTrip } from '@/lib/hooks/use-current-trip';
+import { useCommentSummary } from '@/lib/hooks/use-comments';
 import { useDayNotes } from '@/lib/hooks/use-day-notes';
 import {
   useDayRoutes,
@@ -20,10 +22,12 @@ import {
 } from '@/lib/hooks/use-itinerary';
 
 export function ItineraryTab() {
+  const router = useRouter();
   const tripQ = useCurrentTrip();
   const trip = tripQ.data ?? null;
   const itineraryQ = useItinerary(trip?.id);
   const dayNotesQ = useDayNotes(trip?.id);
+  const commentsQ = useCommentSummary(trip?.id);
   const updateItem = useUpdateItineraryItem();
   const deleteItem = useDeleteItineraryItem();
 
@@ -154,8 +158,11 @@ export function ItineraryTab() {
                 category={it.place.category}
                 title={it.place.name}
                 meta={it.place.address ?? undefined}
+                members={commentsQ.data?.get(it.place_id)?.members}
+                commentCount={commentsQ.data?.get(it.place_id)?.count}
                 isLast={i === items.length - 1}
-                onClick={() => setEditing(it)}
+                onClick={() => router.push(`/places/${it.place_id}`)}
+                onEdit={() => setEditing(it)}
               />
               {segments[i] && (
                 <TransitSegment

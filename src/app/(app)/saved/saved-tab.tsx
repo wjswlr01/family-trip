@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import { Trash2 } from 'lucide-react';
 import { PlaceCard } from '@/components/ui';
@@ -16,6 +17,7 @@ import {
   type SavedPlace,
 } from '@/lib/hooks/use-places';
 import { useAddItineraryItem, useItinerary } from '@/lib/hooks/use-itinerary';
+import { useCommentSummary } from '@/lib/hooks/use-comments';
 import { guessCategory, type PlaceDetails } from '@/lib/places/api';
 
 type CategoryFilter = 'all' | PlaceCategory;
@@ -29,11 +31,13 @@ const CATEGORY_LABEL: Record<CategoryFilter, string> = {
 };
 
 export function SavedTab({ userId }: { userId: string }) {
+  const router = useRouter();
   const tripQ = useCurrentTrip();
   const trip = tripQ.data ?? null;
 
   const placesQ = usePlaces(trip?.id);
   const itineraryQ = useItinerary(trip?.id);
+  const commentsQ = useCommentSummary(trip?.id);
   const savePlace = useSavePlace();
   const deletePlace = useDeletePlace();
   const addItineraryItem = useAddItineraryItem();
@@ -82,7 +86,11 @@ export function SavedTab({ userId }: { userId: string }) {
         lng: pickedDetails.lng,
         address: pickedDetails.formattedAddress || null,
         rating: pickedDetails.rating,
+        user_rating_count: pickedDetails.userRatingCount,
         photo_ref: pickedDetails.photoName,
+        photo_refs: pickedDetails.photoNames,
+        opening_hours: pickedDetails.openingHours,
+        details_synced_at: new Date().toISOString(),
         category: input.category,
         memo: input.memo || null,
         created_by: userId,
@@ -170,12 +178,16 @@ export function SavedTab({ userId }: { userId: string }) {
         ) : (
           filtered.map((p) => {
             const scheduled = scheduledPlaceIds.get(p.id);
+            const comments = commentsQ.data?.get(p.id);
             return (
               <PlaceCard
                 key={p.id}
                 category={p.category}
                 title={p.name}
                 meta={p.memo ?? p.address ?? ''}
+                members={comments?.members}
+                commentCount={comments?.count}
+                onClick={() => router.push(`/places/${p.id}`)}
               >
                 <div className="flex gap-2">
                   <button

@@ -81,6 +81,10 @@
   /* Tap targets */
   --spacing-tap: 44px;              /* 최소 탭 타깃 */
   --spacing-tap-translate: 56px;    /* 번역 화면 (부모님 우선) */
+
+  /* 하단 탭 높이 (pt 8 + 탭 44 + pb 22 + border 1). 화면 하단에 고정하는
+     요소 — 장소 상세의 코멘트 입력창 — 는 이 값만큼 띄운다. */
+  --spacing-tabbar: calc(env(safe-area-inset-bottom) + 75px);
 }
 
 /*

@@ -83,7 +83,9 @@
 - **trips**: id, title, cover_url, start_date, end_date, member_count(int, default 6), created_by
   - `member_count` = 실제 여행 인원. 앱 가입자 수(profiles 행 수)와 다를 수 있어 별도로 둔다(앱 미사용 가족·유아 동반 등). 예산 기능의 1인당 금액 계산 기준.
 - **bookings**: id, trip_id, type(enum: flight|rentcar|hotel|airbnb|tour), title, start_at, end_at, ref_no, link_url, voucher_path, created_by
-- **places**: id, trip_id, google_place_id, name, lat, lng, address, rating, photo_ref, category(enum: food|cafe|sight|etc), memo, created_by
+- **places**: id, trip_id, google_place_id, name, lat, lng, address, rating, user_rating_count, photo_ref, photo_refs(jsonb), opening_hours(jsonb), details_synced_at, category(enum: food|cafe|sight|etc), memo, created_by
+  - `photo_refs` = 상세 화면 캐러셀용 사진 이름 배열(`photo_ref` 는 그중 첫 장, 카드·마커가 계속 쓴다). `opening_hours` = Place Details 의 `regularOpeningHours.weekdayDescriptions`(월요일 시작, 한국어).
+  - `details_synced_at` = 이 스키마로 Place Details 를 조회한 시각. 영업시간이 아예 없는 장소도 있어 `opening_hours is null` 로는 조회 여부를 알 수 없다. 이 값이 비어 있을 때만 상세 진입 시 **장소당 1회** 조회해 채운다.
 - **itinerary_items**: id, trip_id, place_id FK, day_no(int, **0 부터** — Day 0 = 출국일), time(time), sort_hint, created_by
 - **day_notes**: id, trip_id, day_no, body, created_by — Day 별 개요 메모. itinerary_items 는 place_id 가 NOT NULL 이라 장소 없는 개요를 담을 수 없어 별도 테이블로 둔다. unique(trip_id, day_no)
 - **route_segments**: id, trip_id, day_no, from_item_id, to_item_id, mode(enum: drive|transit|walk), mode_override(bool), duration_sec, distance_m, polyline, input_key, transit_lines(jsonb), transit_steps(jsonb), computed_at

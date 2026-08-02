@@ -57,7 +57,7 @@ cp .env.example .env.local
    - `anon` public → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
    - `service_role` → `SUPABASE_SERVICE_ROLE_KEY` **(서버 전용)**
 3. **SQL Editor** 를 열고 `supabase/migrations/` 의 파일을 **번호 순서대로 하나씩** Run
-   (`0001` → `0002` → `0003` → `0004` → `0005`). 모두 여러 번 실행해도 안전하다.
+   (`0001` → `0002` → … → `0008`). 모두 여러 번 실행해도 안전하다.
    ⚠️ `0003` 은 `booking_type` enum 에 `'flight'` 를 추가한다. Postgres 는 새 enum 값을
    추가한 트랜잭션 안에서 그 값을 쓸 수 없으므로, `0003` 을 Run 해 커밋한 **뒤에**
    `0004`(시드) 를 Run 해야 한다. 한 번에 붙여넣지 말 것.
@@ -170,20 +170,68 @@ npm run dev
 기본 진입 시 세션이 없으면 `/login` 으로, 있으면 `/home` 으로 리다이렉트됩니다.
 
 ## 배포 — Vercel
-1. GitHub 저장소 생성 후 push
-2. Vercel → Import Project → 이 저장소 선택
-3. **Environment Variables** 에 `.env.local` 의 값을 모두 등록
-   - "SERVER ONLY" 표시된 변수는 서버 사이드 스코프로만 사용됨
-   - `NEXT_PUBLIC_*` 은 클라이언트 노출됨(정상)
-4. 배포 후 Vercel 도메인을 Google Maps API 키의 referrer 허용 목록에 추가
+
+> 값(키·초대코드)은 **사용자가 직접** 입력한다. 저장소에는 어떤 실제 키도 들어가지 않는다.
+
+### 1) GitHub 저장소 생성 및 push
+저장소는 **Private** 으로 만든다 (가족 여행 정보 · 예약번호가 들어간다).
+```bash
+gh repo create family-trip --private --source=. --remote=origin
+git push -u origin main
+```
+`gh` 가 없으면 GitHub 웹에서 빈 private 저장소를 만든 뒤:
+```bash
+git remote add origin https://github.com/<계정>/<저장소>.git
+git push -u origin main
+```
+push 전에 `git status` 로 `.env.local` 이 목록에 없는지 확인한다 (`.gitignore` 에 있어 정상이라면 안 보인다).
+
+### 2) Vercel 프로젝트 연결
+1. https://vercel.com → **Add New… → Project** → 방금 만든 저장소 Import
+2. Framework Preset 은 **Next.js** 로 자동 인식된다. Build Command · Output Directory 는 기본값 그대로 둔다.
+3. Root Directory 는 저장소 루트(`./`).
+
+### 3) 환경변수 6개 등록
+Vercel → **Settings → Environment Variables** 에 아래 6개를 등록한다.
+Production · Preview · Development 세 환경에 모두 체크한다 (Preview 빌드도 env 검증을 통과해야 한다).
+
+| 변수 | 노출 | 값 출처 |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | 클라이언트 | Supabase → Project Settings → API → Project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | 클라이언트 | 같은 화면 → `anon` `public` |
+| `SUPABASE_SERVICE_ROLE_KEY` | **서버 전용** | 같은 화면 → `service_role` (Reveal) |
+| `INVITE_CODE` | **서버 전용** | 가족끼리 정한 문자열 |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | 클라이언트 | Google Cloud → Credentials (브라우저용 키) |
+| `GOOGLE_ROUTES_API_KEY` | **서버 전용** | Google Cloud → Credentials (Routes 전용 키) |
+
+`NEXT_PUBLIC_*` 은 번들에 그대로 박히므로 브라우저에서 보인다 — 정상이다. 대신 그 키에는
+**HTTP referrer 제한**이 걸려 있어야 한다 (아래 5번). 나머지 3개는 절대 `NEXT_PUBLIC_` 접두어를 붙이지 않는다.
+
+*(Phase 7 번역 기능을 켤 때 `GOOGLE_TRANSLATE_API_KEY`, `GOOGLE_VISION_API_KEY` 2개를 추가한다.)*
+
+### 4) 데이터베이스 마이그레이션 적용
+Vercel 은 DB 를 건드리지 않는다. Supabase SQL Editor 에서 `supabase/migrations/` 를 **번호 순서대로** Run 한다
+(이미 초기 설정에서 적용했다면 아직 안 돌린 번호만). 전부 여러 번 실행해도 안전하다.
+
+### 5) 배포 후 마무리
+1. **Supabase → Authentication → URL Configuration**
+   - Site URL 을 `https://<vercel-도메인>` 로 변경
+   - Redirect URLs 에 `https://<vercel-도메인>/**` 추가 (`http://localhost:3000/**` 는 남겨 둔다)
+2. **Google Cloud → Credentials → 브라우저용 키 → 애플리케이션 제한사항**
+   - referrer 허용 목록에 `https://<vercel-도메인>/*` 추가
+   - 이걸 빼먹으면 지도·장소 검색만 조용히 실패한다 (`RefererNotAllowedMapError`)
+3. 스모크 테스트 — 실제 배포 도메인에서 한 번씩 눌러 본다:
+   초대 코드로 가입 → 로그인 → 저장 탭에서 장소 검색·저장 → 일정 배치 →
+   지도 탭 경로선 → 장소 상세 진입(사진·영업시간) → 코멘트 작성·삭제
+4. 잘못된 키를 넣었으면 값 수정 후 **Redeploy** 해야 반영된다 (`NEXT_PUBLIC_*` 은 빌드 타임에 박힌다).
 
 ---
 
 ## 진행 상황
 - [x] **Phase 1** — 스캐폴딩 · Supabase 스키마 · RLS · `.env.example` · README
 - [x] **Phase 2** — 서버 라우트 초대 코드 가입 · 로그인 · 프로필(닉네임/사진/색상) · 하단 탭 레이아웃
-- [ ] Phase 3 — 저장 탭(Places 검색·저장), 일정 배치 바텀시트, 타임라인
-- [ ] Phase 4 — 자동 동선(Routes + 렌트카 기간 기반 수단 + 캐싱), 지도 탭
-- [ ] Phase 5 — 예약함(CRUD·링크·PDF), 홈 탭 조립
-- [ ] Phase 6 — 코멘트, 장소 상세, 마무리 폴리시, 배포
+- [x] **Phase 3** — 저장 탭(Places 검색·저장), 일정 배치 바텀시트, 타임라인
+- [x] **Phase 4** — 자동 동선(Routes + 렌트카 기간 기반 수단 + 캐싱), 지도 탭
+- [x] **Phase 5** — 예약함(CRUD·링크·PDF), 홈 탭 조립
+- [x] **Phase 6** — 장소 상세(`/places/[id]`), 가족 코멘트, Vercel 배포 가이드
 - [ ] Phase 7 — 번역 (텍스트 → 즐겨찾기 → 이미지). 우하단 FAB, 부모님 사용성 최우선. 자세한 스펙: [`docs/SPEC.md` §8](docs/SPEC.md#8-phase-7--번역-기능)
