@@ -2,40 +2,38 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { importLibrary, setOptions } from '@googlemaps/js-api-loader';
-import { ChevronRight, Star } from 'lucide-react';
-import { BottomSheet, DayChip } from '@/components/ui';
-import { CATEGORY_ICON, CATEGORY_LABEL } from '@/components/places/category';
+import { ConfirmSheet, DayChip, useConfirmSheet } from '@/components/ui';
 import { SavePlaceSheet } from '@/components/places/save-place-sheet';
-import { photoUrl, staticMapUrl } from '@/lib/places/media';
+import { ItineraryItemSheet } from '@/components/itinerary/item-sheet';
+import { AddPlaceSheet } from '@/components/map/add-place-sheet';
+import { DayNoteSheet } from '@/components/map/day-note-sheet';
+import { DaySheet, SHEET_SNAPS, type SheetSnap } from '@/components/map/day-sheet';
+import { PlaceActionSheet } from '@/components/map/place-action-sheet';
 import { requireGoogleMapsKey } from '@/lib/env';
+import { cssVar, dayColorToken, strokeFor } from '@/lib/map/style';
 import { guessCategory, placeDetails, type PlaceDetails } from '@/lib/places/api';
-import { tripDays, useCurrentTrip } from '@/lib/hooks/use-current-trip';
-import { usePlaces, useSavePlace, type PlaceCategory } from '@/lib/hooks/use-places';
-import { useItinerary, type ItineraryItem } from '@/lib/hooks/use-itinerary';
-import { useDayRoutes, type DaySegment } from '@/lib/hooks/use-day-routes';
-import { RouteLabelLayer, type RouteLabel } from '@/components/map/route-label-layer';
-import { DirectionsLink } from '@/components/routes/directions-link';
-import { MODE_ICON, VEHICLE_ICON } from '@/components/routes/icons';
-import { TransitGuide } from '@/components/routes/transit-guide';
+import { tripDateRange, tripDays, useCurrentTrip } from '@/lib/hooks/use-current-trip';
+import { useDayNotes, useUpsertDayNote } from '@/lib/hooks/use-day-notes';
+import { usePlaces, useSavePlace, type PlaceCategory, type SavedPlace } from '@/lib/hooks/use-places';
 import {
-  formatDistance,
-  formatDuration,
-  hasFerry,
-  MODE_LABEL,
-  transitSummary,
-  type TravelMode,
-} from '@/lib/routes/types';
+  useAddItineraryItem,
+  useDeleteItineraryItem,
+  useItinerary,
+  useUpdateItineraryItem,
+  type ItineraryItem,
+} from '@/lib/hooks/use-itinerary';
+import { useDayRoutes } from '@/lib/hooks/use-day-routes';
 
 const SYDNEY = { lat: -33.8688, lng: 151.2093 };
+
+/** fitBounds 가 쓸 수 있는 최소 세로 여백 — 시트를 끝까지 올려도 지도가 뭉개지지 않게. */
+const MIN_MAP_ROOM = 140;
 
 type Libs = {
   Marker: typeof google.maps.Marker;
   Polyline: typeof google.maps.Polyline;
-  OverlayView: typeof google.maps.OverlayView;
-  LatLng: typeof google.maps.LatLng;
   LatLngBounds: typeof google.maps.LatLngBounds;
   SymbolPath: typeof google.maps.SymbolPath;
   encoding: typeof google.maps.geometry.encoding;
@@ -46,16 +44,28 @@ export function MapTab({ userId }: { userId: string }) {
   const trip = tripQ.data ?? null;
   const itineraryQ = useItinerary(trip?.id);
   const placesQ = usePlaces(trip?.id);
+  const dayNotesQ = useDayNotes(trip?.id);
   const savePlace = useSavePlace();
+  const addItem = useAddItineraryItem();
+  const updateItem = useUpdateItineraryItem();
+  const deleteItem = useDeleteItineraryItem();
+  const upsertNote = useUpsertDayNote();
+  const { ask, confirmProps } = useConfirmSheet();
   const qc = useQueryClient();
+  const router = useRouter();
 
   const days = trip ? tripDays(trip) : [];
   const [dayNo, setDayNo] = useState(0);
-  const [selected, setSelected] = useState<ItineraryItem | null>(null);
+  const [snap, setSnap] = useState<SheetSnap>('mid');
+  const [editing, setEditing] = useState(false);
+  const [selected, setSelected] = useState<{ item: ItineraryItem; index: number } | null>(null);
+  const [editingItem, setEditingItem] = useState<ItineraryItem | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   // 구글이 그려 주는 POI 를 누른 결과. 저장 전이라 아직 우리 장소가 아니다.
   const [poiDetails, setPoiDetails] = useState<PlaceDetails | null>(null);
   const [poiError, setPoiError] = useState<string | null>(null);
-  const router = useRouter();
 
   const { segments } = useDayRoutes(trip, dayNo);
 
@@ -70,6 +80,18 @@ export function MapTab({ userId }: { userId: string }) {
       .get(dayNo)
       ?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }, [dayNo, days.length]);
+
+  // ---- 시트가 덮지 않는 지도 높이 ----
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [stageH, setStageH] = useState(0);
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    setStageH(el.clientHeight);
+    const ro = new ResizeObserver(() => setStageH(el.clientHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // ---- 지도 로드 (1회) ----
   const mapDivRef = useRef<HTMLDivElement | null>(null);
@@ -87,8 +109,8 @@ export function MapTab({ userId }: { userId: string }) {
           language: 'ko',
           region: 'AU',
         });
-        // 클래스마다 소속 라이브러리가 다르다 (Marker 는 'marker', LatLng·
-        // LatLngBounds·SymbolPath 는 'core'). 전역 google.maps.* 대신 반환값을 쓴다.
+        // 클래스마다 소속 라이브러리가 다르다 (Marker 는 'marker', LatLngBounds·
+        // SymbolPath 는 'core'). 전역 google.maps.* 대신 반환값을 쓴다.
         const [maps, marker, core, geometry] = await Promise.all([
           importLibrary('maps'),
           importLibrary('marker'),
@@ -99,8 +121,6 @@ export function MapTab({ userId }: { userId: string }) {
         setLibs({
           Marker: marker.Marker,
           Polyline: maps.Polyline,
-          OverlayView: maps.OverlayView,
-          LatLng: core.LatLng,
           LatLngBounds: core.LatLngBounds,
           SymbolPath: core.SymbolPath,
           encoding: geometry.encoding,
@@ -111,6 +131,10 @@ export function MapTab({ userId }: { userId: string }) {
             zoom: 12,
             disableDefaultUI: true,
             zoomControl: true,
+            // 지도가 화면의 35% 뿐이라 기본 위치(우하단)는 시트에 가린다.
+            zoomControlOptions: { position: core.ControlPosition.RIGHT_TOP },
+            // 좁은 띠에서 두 손가락을 요구하면 확대·이동이 사실상 막힌다.
+            gestureHandling: 'greedy',
           }),
         );
       } catch (e) {
@@ -190,12 +214,6 @@ export function MapTab({ userId }: { userId: string }) {
   // ---- 마커 · 폴리라인 ----
   const overlaysRef = useRef<{ setMap: (m: google.maps.Map | null) => void }[]>([]);
 
-  const markerPositions = useMemo(
-    () => items.map((it) => ({ lat: it.place.lat, lng: it.place.lng })),
-    [items],
-  );
-
-  // 폴리라인 좌표는 선 그리기와 라벨 위치 계산에 모두 쓰인다. 한 번만 디코딩한다.
   const paths = useMemo(() => {
     if (!libs) return [];
     return segments
@@ -203,17 +221,13 @@ export function MapTab({ userId }: { userId: string }) {
       .map((seg) => ({ seg, path: libs.encoding.decodePath(seg.polyline!) }));
   }, [libs, segments]);
 
-  const labels = useMemo<RouteLabel[]>(
-    () => paths.flatMap(({ seg, path }) => labelFor(seg, path) ?? []),
-    [paths],
-  );
-
   useEffect(() => {
     if (!map || !libs) return;
 
     for (const o of overlaysRef.current) o.setMap(null);
     overlaysRef.current = [];
 
+    const color = cssVar(dayColorToken(dayNo));
     const bounds = new libs.LatLngBounds();
 
     items.forEach((it, i) => {
@@ -234,37 +248,118 @@ export function MapTab({ userId }: { userId: string }) {
         icon: {
           path: libs.SymbolPath.CIRCLE,
           scale: 13,
-          fillColor: cssVar('--color-accent'),
+          fillColor: color,
           fillOpacity: 1,
           strokeColor: cssVar('--color-card'),
           strokeWeight: 2,
         },
       });
-      marker.addListener('click', () => setSelected(it));
+      marker.addListener('click', () => setSelected({ item: it, index: i }));
       overlaysRef.current.push(marker);
       bounds.extend(position);
     });
 
     for (const { seg, path } of paths) {
-      const line = new libs.Polyline({ map, path, ...strokeFor(seg.mode) });
+      const line = new libs.Polyline({ map, path, ...strokeFor(seg.mode, color) });
       overlaysRef.current.push(line);
       for (const p of path) bounds.extend(p);
     }
 
-    if (!bounds.isEmpty()) {
-      map.fitBounds(bounds, 56);
-      // 장소가 하나뿐이면 fitBounds 가 과도하게 확대한다.
-      if (items.length === 1) map.setZoom(15);
-    }
-  }, [map, libs, items, paths]);
+    if (bounds.isEmpty() || stageH === 0) return;
+    // 지도는 스테이지 전체를 채우지만 아래쪽은 시트가 덮는다. 그만큼 여백을 준다.
+    const covered = stageH - SHEET_SNAPS[snap] * stageH;
+    map.fitBounds(bounds, {
+      top: 24,
+      right: 32,
+      bottom: Math.min(covered + 16, Math.max(0, stageH - MIN_MAP_ROOM)),
+      left: 32,
+    });
+    // 장소가 하나뿐이면 fitBounds 가 과도하게 확대한다.
+    if (items.length === 1) map.setZoom(15);
+  }, [map, libs, items, paths, dayNo, snap, stageH]);
 
-  const selectedIndex = selected ? items.findIndex((it) => it.id === selected.id) : -1;
+  const dayMeta = days.find((d) => d.day === dayNo);
+  const dayNote = dayNotesQ.data?.get(dayNo);
+
+  const candidates = useMemo(() => {
+    const placed = new Set(items.map((it) => it.place_id));
+    return (placesQ.data ?? []).filter((p) => !placed.has(p.id));
+  }, [placesQ.data, items]);
+
+  function onSelectRow(item: ItineraryItem, index: number) {
+    if (editing) setEditingItem(item);
+    else setSelected({ item, index });
+  }
+
+  function shiftDay(delta: 1 | -1) {
+    const next = dayNo + delta;
+    if (days.some((d) => d.day === next)) setDayNo(next);
+  }
+
+  async function onAdd(place: SavedPlace) {
+    if (!trip) return;
+    setErrorMsg(null);
+    try {
+      await addItem.mutateAsync({
+        trip_id: trip.id,
+        place_id: place.id,
+        day_no: dayNo,
+        time: nextTime(items),
+        created_by: userId,
+      });
+      setAddOpen(false);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : '장소 추가 실패');
+    }
+  }
+
+  async function onSaveNote(body: string) {
+    if (!trip) return;
+    setErrorMsg(null);
+    try {
+      await upsertNote.mutateAsync({ tripId: trip.id, dayNo, body, userId });
+      setNoteOpen(false);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : '메모 저장 실패');
+    }
+  }
+
+  async function onSubmitEdit(input: { day_no: number; time: string }) {
+    if (!editingItem || !trip) return;
+    setErrorMsg(null);
+    try {
+      await updateItem.mutateAsync({ id: editingItem.id, trip_id: trip.id, patch: input });
+      setEditingItem(null);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : '일정 수정 실패');
+    }
+  }
+
+  async function onConfirmDelete() {
+    if (!editingItem || !trip) return;
+    const ok = await ask({
+      title: '일정에서 뺄까요?',
+      description: editingItem.place.name,
+      confirmLabel: '일정에서 빼기',
+    });
+    if (!ok) return;
+    setErrorMsg(null);
+    try {
+      await deleteItem.mutateAsync({ id: editingItem.id, trip_id: trip.id });
+      setEditingItem(null);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : '일정 삭제 실패');
+    }
+  }
+
+  const note = mapError ?? poiError ?? errorMsg;
 
   return (
-    <div className="flex flex-col">
-      <div className="border-b border-hairline bg-card px-6 pb-3 pt-3">
-        <h1 className="pb-3 text-title-lg font-semibold text-text">지도</h1>
-        <div className="no-scrollbar -mx-6 flex snap-x gap-2 overflow-x-auto scroll-px-6 px-6">
+    <div className="flex h-[calc(100dvh-var(--spacing-tabbar))] flex-col overflow-hidden">
+      <div className="flex-none border-b border-hairline bg-card px-5 pb-2.5 pt-3">
+        <h1 className="truncate text-body-lg font-semibold text-text">{trip?.title ?? '지도'}</h1>
+        {trip && <p className="text-caption text-text-muted">{tripDateRange(trip)}</p>}
+        <div className="no-scrollbar -mx-5 mt-2.5 flex snap-x gap-2 overflow-x-auto scroll-px-5 px-5">
           {days.map((d) => (
             <DayChip
               key={d.day}
@@ -281,76 +376,82 @@ export function MapTab({ userId }: { userId: string }) {
         </div>
       </div>
 
-      <div className="relative">
+      <div ref={stageRef} className="relative flex-1">
         <div
           ref={mapDivRef}
-          className="h-[calc(100dvh-260px)] min-h-[320px] w-full bg-map-base"
+          className="absolute inset-0 bg-map-base"
           role="application"
           aria-label={`Day ${dayNo} 지도`}
         />
-        {map && libs && (
-          <RouteLabelLayer
-            map={map}
-            overlayViewClass={libs.OverlayView}
-            latLngClass={libs.LatLng}
-            labels={labels}
-            blockers={markerPositions}
-          />
-        )}
-        {(mapError || poiError || (map && items.length === 0)) && (
-          <div className="pointer-events-none absolute inset-x-6 top-6">
-            <p className="rounded-card border border-hairline bg-card/95 p-4 text-center text-body-sm text-text-muted">
-              {mapError ?? poiError ?? '이 날에 배치된 장소가 없어요.'}
+
+        {note && (
+          <div className="pointer-events-none absolute inset-x-4 top-4">
+            <p className="rounded-card border border-danger-subtle-border bg-danger-subtle p-3 text-center text-body-sm text-danger-strong">
+              {note}
             </p>
           </div>
         )}
+
+        <DaySheet
+          dayNo={dayNo}
+          dateLabel={dayMeta?.label ?? ''}
+          stageH={stageH}
+          snap={snap}
+          onSnapChange={setSnap}
+          items={items}
+          segments={segments}
+          dayNote={dayNote}
+          loading={itineraryQ.isLoading}
+          editing={editing}
+          onToggleEditing={() => setEditing((v) => !v)}
+          onSelect={onSelectRow}
+          onSwipeDay={shiftDay}
+          onAddPlace={() => setAddOpen(true)}
+          onEditNote={() => setNoteOpen(true)}
+        />
       </div>
 
-      <Legend />
-
-      <BottomSheet
+      <PlaceActionSheet
         open={selected !== null}
         onClose={() => setSelected(null)}
-        title={selected?.place.name}
-      >
-        {selected && (
-          <div className="flex flex-col gap-3 pb-2">
-            <div className="flex gap-3">
-              <PlaceThumb place={selected.place} />
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-text-muted">
-                  <span className="rounded-badge bg-mute px-1.5 py-0.5 text-caption">
-                    {selectedIndex + 1}번째 · {CATEGORY_LABEL[selected.place.category]}
-                  </span>
-                  <span className="tabular">{selected.time.slice(0, 5)}</span>
-                  {selected.place.rating !== null && (
-                    <span className="flex items-center gap-0.5 tabular">
-                      <Star className="h-3.5 w-3.5 text-warning" strokeWidth={1.5} />
-                      <span className="font-semibold text-text">{selected.place.rating}</span>
-                      {selected.place.user_rating_count !== null &&
-                        `(${selected.place.user_rating_count.toLocaleString('ko-KR')})`}
-                    </span>
-                  )}
-                </div>
-                {selected.place.address && (
-                  <p className="text-body-sm text-text">{selected.place.address}</p>
-                )}
-              </div>
-            </div>
+        item={selected?.item ?? null}
+        index={selected?.index ?? 0}
+        mode={selected ? modeAround(segments, selected.index) : null}
+        onDetail={() => selected && router.push(`/places/${selected.item.place_id}`)}
+      />
 
-            <NextLegNote itemId={selected.id} segments={segments} />
+      <AddPlaceSheet
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        dayNo={dayNo}
+        candidates={candidates}
+        saving={addItem.isPending}
+        onAdd={onAdd}
+      />
 
-            <button
-              type="button"
-              onClick={() => router.push(`/places/${selected.place_id}`)}
-              className="flex h-12 items-center justify-center gap-1 rounded-button bg-accent-subtle text-body font-semibold text-accent"
-            >
-              상세 보기
-              <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
-            </button>
-          </div>
-        )}
-      </BottomSheet>
+      <DayNoteSheet
+        open={noteOpen}
+        onClose={() => setNoteOpen(false)}
+        dayNo={dayNo}
+        dateLabel={dayMeta?.label ?? ''}
+        initial={dayNote ?? ''}
+        saving={upsertNote.isPending}
+        onSubmit={onSaveNote}
+      />
+
+      <ItineraryItemSheet
+        open={editingItem !== null}
+        onClose={() => setEditingItem(null)}
+        trip={trip}
+        placeName={editingItem?.place.name ?? null}
+        initial={{
+          day_no: editingItem?.day_no ?? 0,
+          time: (editingItem?.time ?? '10:00:00').slice(0, 5),
+        }}
+        saving={updateItem.isPending || deleteItem.isPending}
+        onSubmit={onSubmitEdit}
+        onDelete={onConfirmDelete}
+      />
 
       <SavePlaceSheet
         open={poiDetails !== null}
@@ -360,149 +461,25 @@ export function MapTab({ userId }: { userId: string }) {
         saving={savePlace.isPending}
         onConfirm={onSavePoi}
       />
+
+      {/* 일정 편집 시트를 열어 둔 채 확인을 받으므로 그 위에 겹친다. */}
+      <ConfirmSheet {...confirmProps} stacked />
     </div>
   );
 }
 
-/** 대표 사진 썸네일. 사진이 없으면 정적 지도, 그마저 실패하면 카테고리 아이콘. */
-function PlaceThumb({ place }: { place: ItineraryItem['place'] }) {
-  const [failed, setFailed] = useState(false);
-  const Icon = CATEGORY_ICON[place.category];
-  const src = place.photo_ref
-    ? photoUrl(place.photo_ref, 200)
-    : staticMapUrl(place.lat, place.lng);
-
-  if (failed) {
-    return (
-      <div className="grid h-20 w-20 flex-none place-items-center rounded-card bg-hairline text-text-muted">
-        <Icon className="h-6 w-6" strokeWidth={1.5} />
-      </div>
-    );
-  }
-
-  return (
-    <div className="relative h-20 w-20 flex-none overflow-hidden rounded-card bg-hairline">
-      <Image
-        src={src}
-        alt={place.name}
-        fill
-        sizes="80px"
-        className="object-cover"
-        unoptimized
-        onError={() => setFailed(true)}
-      />
-    </div>
-  );
+/**
+ * 길찾기 딥링크에 넘길 이동수단. 그 장소에서 나가는 구간을 먼저 보고,
+ * 마지막 장소면 들어오는 구간을 쓴다 — 그 장소로 가는 방법이 필요한 경우다.
+ */
+function modeAround(segments: ReturnType<typeof useDayRoutes>['segments'], index: number) {
+  return segments[index]?.mode ?? segments[index - 1]?.mode ?? null;
 }
 
-function NextLegNote({
-  itemId,
-  segments,
-}: {
-  itemId: string;
-  segments: ReturnType<typeof useDayRoutes>['segments'];
-}) {
-  const seg = segments.find((s) => s.fromItem.id === itemId);
-  if (!seg) return null;
-  const label = seg.mode === 'transit' && hasFerry(seg.transitLines) ? '페리' : MODE_LABEL[seg.mode];
-  const durationSec = seg.status === 'ready' ? seg.durationSec : null;
-  return (
-    <div className="flex flex-col gap-2 pt-1">
-      {durationSec !== null && (
-        <p className="text-body-sm text-text-muted">
-          다음 장소까지 {label} {formatDuration(durationSec)}
-          {seg.distanceM !== null && ` · ${formatDistance(seg.distanceM)}`}
-        </p>
-      )}
-      {/* 지도 라벨은 첫 노선만 보여준다. 환승 전체는 여기서 확인한다. */}
-      <TransitGuide steps={seg.transitSteps} estimated={seg.estimated} />
-      <DirectionsLink
-        from={{ lat: seg.fromItem.place.lat, lng: seg.fromItem.place.lng }}
-        to={{ lat: seg.toItem.place.lat, lng: seg.toItem.place.lng }}
-        mode={seg.mode}
-      />
-    </div>
-  );
-}
-
-/** 이미 계산된 구간 정보만 쓴다 — 라벨 때문에 Routes API 를 다시 부르지 않는다. */
-function labelFor(seg: DaySegment, path: google.maps.LatLng[]): RouteLabel | null {
-  if (seg.status !== 'ready' || seg.durationSec === null) return null;
-  const position = midpoint(path);
-  if (!position) return null;
-  const summary = seg.mode === 'transit' ? transitSummary(seg.transitLines) : null;
-  return {
-    key: seg.key,
-    position,
-    primary: summary?.text ?? null,
-    secondary: formatDuration(seg.durationSec),
-    icon: summary ? VEHICLE_ICON[summary.kind] : MODE_ICON[seg.mode],
-    // 노선명이 있는 라벨이 정보량이 크다. 겹치면 이동시간이 짧아도 먼저 살린다.
-    priority: seg.durationSec + (summary ? 100_000 : 0),
-  };
-}
-
-/** 경로 길이의 절반에 가장 가까운 꼭짓점. 폴리라인이 촘촘해 이 정도로 충분하다. */
-function midpoint(path: google.maps.LatLng[]): google.maps.LatLngLiteral | null {
-  if (path.length === 0) return null;
-  const cumulative = [0];
-  for (let i = 1; i < path.length; i++) {
-    cumulative.push(cumulative[i - 1]! + planarDistance(path[i - 1]!, path[i]!));
-  }
-  const half = cumulative[cumulative.length - 1]! / 2;
-  let i = 0;
-  while (i < cumulative.length - 1 && cumulative[i]! < half) i++;
-  return path[i]!.toJSON();
-}
-
-/** 도시 규모에서는 경도를 위도로 보정한 평면 거리로 충분하다. */
-function planarDistance(a: google.maps.LatLng, b: google.maps.LatLng): number {
-  const dLat = b.lat() - a.lat();
-  const dLng = (b.lng() - a.lng()) * Math.cos((a.lat() * Math.PI) / 180);
-  return Math.hypot(dLat, dLng);
-}
-
-/** 선 스타일이 수단을 뜻한다는 걸 알려주는 최소한의 범례. */
-function Legend() {
-  return (
-    <div className="flex items-center gap-4 px-6 py-3 text-caption text-text-muted">
-      <span className="flex items-center gap-1.5">
-        <span className="h-0.5 w-6 bg-accent" />
-        차량
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="h-0.5 w-6 bg-[repeating-linear-gradient(to_right,var(--color-accent)_0_6px,transparent_6px_12px)]" />
-        대중교통
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="h-0.5 w-6 bg-[repeating-linear-gradient(to_right,var(--color-accent)_0_2px,transparent_2px_6px)]" />
-        도보
-      </span>
-    </div>
-  );
-}
-
-// 수단별 선 스타일 (SPEC §3.4): 차량 실선 / 대중교통 점선 / 도보 짧은 점선.
-function strokeFor(mode: TravelMode): google.maps.PolylineOptions {
-  const strokeColor = cssVar('--color-accent');
-  if (mode === 'drive') {
-    return { strokeColor, strokeOpacity: 1, strokeWeight: 4, zIndex: 1 };
-  }
-  const dash: google.maps.Symbol = {
-    path: 'M 0,-1 0,1',
-    strokeColor,
-    strokeOpacity: 1,
-    strokeWeight: 4,
-    scale: mode === 'transit' ? 3 : 1.5,
-  };
-  return {
-    strokeOpacity: 0,
-    zIndex: 1,
-    icons: [{ icon: dash, offset: '0', repeat: mode === 'transit' ? '16px' : '8px' }],
-  };
-}
-
-/** 구글 지도 오버레이에는 Tailwind 클래스를 쓸 수 없어 @theme 토큰 값을 직접 읽는다. */
-function cssVar(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+/** 새 장소는 마지막 일정 한 시간 뒤에 넣는다. 비어 있으면 오전 10시. */
+function nextTime(items: ItineraryItem[]): string {
+  const last = items[items.length - 1];
+  if (!last) return '10:00';
+  const hour = Number(last.time.slice(0, 2));
+  return `${String(Math.min(23, hour + 1)).padStart(2, '0')}:${last.time.slice(3, 5)}`;
 }

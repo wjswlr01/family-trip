@@ -69,7 +69,7 @@ export function transitLineLabel(line: TransitLine): string {
   return line.name;
 }
 
-/** 지도 라벨용 한 줄 요약. 환승은 첫 노선만 쓰고 나머지는 횟수로 줄인다. */
+/** 구간 한 줄 요약. 환승은 첫 노선만 쓰고 나머지는 횟수로 줄인다. */
 export function transitSummary(
   lines: TransitLine[] | null | undefined,
 ): { kind: VehicleKind; text: string } | null {
@@ -111,9 +111,13 @@ export function directionsUrl(
   return `https://www.google.com/maps/dir/?${query}`;
 }
 
-/** 출발지를 비운 딥링크 — 구글맵이 현재 위치에서 길을 찾는다 (장소 상세용). */
-export function destinationUrl(to: { lat: number; lng: number }): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}`;
+/**
+ * 출발지를 비운 딥링크 — 구글맵이 현재 위치에서 길을 찾는다 (장소 상세용).
+ * mode 를 주면 그 수단으로 열린다. 앞뒤 구간이 없는 장소는 생략한다.
+ */
+export function destinationUrl(to: { lat: number; lng: number }, mode?: TravelMode): string {
+  const travelmode = mode ? `&travelmode=${DIRECTIONS_TRAVEL_MODE[mode]}` : '';
+  return `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}${travelmode}`;
 }
 
 /** "차량 12분 · 5.4km" 의 뒷부분. */

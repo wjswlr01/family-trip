@@ -51,6 +51,15 @@
   --color-warning-strong: #92400E;
   --color-warning-subtle: #FEF3C7;
 
+  /* Day 마커 색 — 지도에서 어느 날 동선인지 구분한다(SPEC §3.4.1). 6색 순환.
+     흰 순번 숫자를 얹으므로 모두 그만큼 진한 색으로 고른다. */
+  --color-day-0: #378ADD;
+  --color-day-1: #1D9E75;
+  --color-day-2: #D9772B;
+  --color-day-3: #6B5BD2;
+  --color-day-4: #C0496F;
+  --color-day-5: #0E7490;
+
   /* Personal color palette (고정 6색, from Claude Design 시안) */
   --color-member-dad: #D9772B;
   --color-member-mom: #C0496F;

@@ -1,7 +1,10 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+
+/** 이만큼 아래로 끌면 닫는다. 스크롤과 헷갈리지 않을 만큼 넉넉하게 잡았다. */
+const DISMISS_PX = 96;
 
 type Props = {
   open: boolean;
@@ -26,7 +29,7 @@ type Props = {
  *  - 스크림 #222222 42% (var(--color-scrim))
  *  - 상단 패딩 8 / 하단 세이프에어리어 26
  *  - shadow-sheet
- *  - ESC 로 닫힘 + scrim 클릭으로 닫힘
+ *  - ESC · scrim 클릭 · 그랩바를 아래로 스와이프하면 닫힘
  */
 export function BottomSheet({
   open,
@@ -50,7 +53,30 @@ export function BottomSheet({
     };
   }, [open, onClose, stacked]);
 
+  // 그랩바·제목 영역만 드래그 손잡이로 쓴다. 본문까지 잡으면 스크롤이 죽는다.
+  const startYRef = useRef<number | null>(null);
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
+
   if (!open) return null;
+
+  function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    startYRef.current = e.clientY;
+    setDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (startYRef.current === null) return;
+    // 위로는 끌리지 않는다 — 시트는 이미 화면 바닥에 붙어 있다.
+    setDragY(Math.max(0, e.clientY - startYRef.current));
+  }
+  function onPointerUp() {
+    if (startYRef.current === null) return;
+    startYRef.current = null;
+    setDragging(false);
+    if (dragY > DISMISS_PX) onClose();
+    setDragY(0);
+  }
 
   return (
     <div
@@ -72,16 +98,29 @@ export function BottomSheet({
           'relative mt-auto w-full max-w-app bg-card',
           'rounded-t-sheet shadow-sheet',
           'pb-[calc(env(safe-area-inset-bottom)+26px)] pt-2',
+          // 클래스를 껐다 켜면 등장 애니메이션이 다시 재생된다. 항상 붙여 둔다.
           'animate-in slide-in-from-bottom duration-200',
         )}
+        style={{
+          transform: dragY ? `translateY(${dragY}px)` : undefined,
+          transition: dragging ? 'none' : 'transform 180ms ease-out',
+        }}
       >
-        <div className="mx-auto mb-3.5 h-1 w-10 rounded-full bg-text-disabled" />
-        {(title || description) && (
-          <div className="flex flex-col gap-1.5 px-6">
-            {title && <div className="text-h3 font-semibold text-text">{title}</div>}
-            {description && <div className="text-body-sm text-text-muted">{description}</div>}
-          </div>
-        )}
+        <div
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          className="cursor-grab touch-none pb-1 active:cursor-grabbing"
+        >
+          <div className="mx-auto mb-3.5 h-1 w-10 rounded-full bg-text-disabled" />
+          {(title || description) && (
+            <div className="flex flex-col gap-1.5 px-6">
+              {title && <div className="text-h3 font-semibold text-text">{title}</div>}
+              {description && <div className="text-body-sm text-text-muted">{description}</div>}
+            </div>
+          )}
+        </div>
         <div className="px-6">{children}</div>
         {footer && <div className="mt-5 px-6">{footer}</div>}
       </div>

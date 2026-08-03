@@ -46,8 +46,19 @@ Tailwind v4 가 `--color-*`, `--text-*`, `--radius-*`, `--font-*`, `--shadow-*` 
 | Danger | `--color-danger` / `--color-danger-strong` / `--color-danger-subtle` / `--color-danger-subtle-border` | `#DC2626` / `#B91C1C` / `#FEF2F2` / `#FECACA` |
 | Warning | `--color-warning` / `--color-warning-strong` / `--color-warning-subtle` | `#B45309` / `#92400E` / `#FEF3C7` |
 
+### 1.4.1 Day 색 (지도 마커·경로선, 6색 순환)
+| 토큰 | 값 | | 토큰 | 값 |
+|---|---|---|---|---|
+| `--color-day-0` | `#378ADD` | | `--color-day-3` | `#6B5BD2` |
+| `--color-day-1` | `#1D9E75` | | `--color-day-4` | `#C0496F` |
+| `--color-day-2` | `#D9772B` | | `--color-day-5` | `#0E7490` |
+
+여행이 6일을 넘으므로 `day % 6` 로 순환한다. 흰 순번 숫자를 얹으므로 모두 그만큼 진하다.
+개인 색상 팔레트와 값이 겹치는 것이 있지만 **쓰이는 자리가 겹치지 않는다** (Day 색은 지도 전용).
+접근은 `lib/map/style.ts` 의 `dayColorToken()` / `dayColorCss()` 로만 한다.
+
 ### 1.5 개인 색상 팔레트 (고정 6색)
-UI 색상표와 절대 재사용하지 않는다 (아바타·댓글·지도 마커 전용).
+UI 색상표와 절대 재사용하지 않는다 (아바타·댓글 전용).
 
 | 토큰 | 값 | 의미 (시안 예시) |
 |---|---|---|
@@ -211,7 +222,11 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 `amountLabel` 이 있으면 예약번호 아래에 굵은 `tabular` 한 줄 (`"A$1,234 (1,111,000원) · 1인당"`). 금액 미입력이면 줄 자체가 없다.
 
 ### 7.6 `<BottomSheet />`
-`rounded-sheet` 상단만, `shadow-sheet`, 그랩바 40×4 `bg-text-disabled`, ESC/scrim 클릭으로 닫힘, 하단 세이프에어리어 +26 확보.
+`rounded-sheet` 상단만, `shadow-sheet`, 그랩바 40×4 `bg-text-disabled`, 하단 세이프에어리어 +26 확보.
+닫는 방법 세 가지 — ESC / scrim 클릭 / **그랩바·제목 영역을 96px 아래로 스와이프**.
+드래그 손잡이는 그랩바·제목까지만이다(본문까지 잡으면 시트 안 스크롤이 죽는다).
+등장 애니메이션 클래스(`animate-in slide-in-from-bottom`)는 껐다 켜면 다시 재생되므로 항상 붙여 두고,
+드래그 중에는 인라인 `transform`/`transition` 으로만 움직인다.
 | prop | 타입 |
 |---|---|
 | `open` | boolean |
@@ -221,10 +236,17 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 | `children` | ReactNode |
 | `footer?` | ReactNode |
 
-**지도 탭 마커 시트의 내용** — 80×80 `rounded-card` 썸네일(사진 → 없으면 정적 지도 → 실패 시
-카테고리 아이콘) 왼쪽, 오른쪽에 `n번째 · 카테고리` 배지 + 시각 + 평점(리뷰 수) + 주소.
-그 아래 다음 구간 이동 정보(수단·소요시간·환승 안내·길찾기 링크),
-맨 아래 `h-12` `상세 보기` 버튼(`accent-subtle`) → `/places/[id]`.
+**`<PlaceActionSheet />`** (`components/map/`) — 지도 마커·시트 카드를 탭했을 때. 80×80
+`rounded-card` 썸네일(사진 → 없으면 정적 지도 → 실패 시 카테고리 아이콘) 왼쪽, 오른쪽에
+`n번째 · 카테고리` 배지 + 시각 + 평점(리뷰 수) + 주소. 아래는 `h-13` 버튼 두 개 —
+`상세 보기`(`accent-subtle`) → `/places/[id]`, `길찾기`(`bg-accent`) → 구글맵 딥링크 새 창.
+딥링크의 `travelmode` 는 그 장소에서 나가는 구간(마지막이면 들어오는 구간)의 수단이다.
+
+**`<AddPlaceSheet />` · `<DayNoteSheet />`** (`components/map/`) — 시트 리스트 아래의
+`장소 추가` / `메모 추가` 가 연다. 전자는 저장함에서 아직 그 날에 없는 장소만 골라 보여 주고
+(새 장소 검색은 `/saved` 로 링크만 — 지도 위에서 검색까지 열면 시트가 세 겹이 된다),
+시간은 마지막 일정 +1시간(비어 있으면 10:00)으로 잡는다. 후자는 `day_notes` 한 줄 메모이고
+**비우고 저장하면 삭제** 다(별도 삭제 버튼 없음).
 
 ### 7.7 `<TransitSegment />` (Phase 4)
 타임라인 카드 사이의 이동 구간. `components/itinerary/transit-segment.tsx`.
@@ -233,27 +255,36 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 배지: `예상`(warning-subtle, 여행일 시간표 미공개) / `직접 지정`(mute).
 오른쪽에 `<DirectionsLink compact />` (§7.8.2) 를 나란히 둔다 — 토글 버튼 안에 넣으면 버튼 중첩이 된다.
 
-### 7.8 지도 탭 (Phase 4)
-`app/(app)/map/map-tab.tsx`. 마커는 `--color-accent` 원 + 흰 순번 라벨.
-폴리라인은 전부 `--color-accent` 이고 **선 스타일로만** 수단을 구분한다 (SPEC §3.4):
-차량 실선 / 대중교통 16px 간격 점선 / 도보 8px 간격 짧은 점선. 하단에 같은 스타일의 범례를 둔다.
-Canvas API 에는 Tailwind 클래스를 못 쓰므로 `getComputedStyle` 로 토큰 값을 읽는다 (hex 하드코딩 금지 유지).
+### 7.8 지도 탭 (Phase 4 · Phase 9 재구성)
+`app/(app)/map/map-tab.tsx` + `components/map/day-sheet.tsx`.
+**지도 위로 시트가 올라오는 2층 구조** (SPEC §3.4.1): 스테이지는
+`h-[calc(100dvh-var(--spacing-tabbar))]` 에서 헤더를 뺀 나머지고, 지도가 `absolute inset-0` 로
+스테이지를 다 채우고 `<DaySheet />` 가 `top` 픽셀만 바꿔 그 위를 덮는다.
+스냅은 `SHEET_SNAPS = { map: .78, mid: .35, list: .1 }` — 값은 시트 **위쪽 끝**의 비율이라
+기본값 `mid` 에서 지도가 35% 다. 드래그 손잡이는 시트 헤더뿐(본문까지 잡으면 스크롤이 죽는다)이고
+`touch-none` 을 붙인다. 놓으면 가장 가까운 스냅으로 붙는다.
+시트가 덮는 만큼 `fitBounds` 의 `bottom` 여백을 주고(스냅이 바뀔 때만 다시 계산), 지도가 너무
+좁아지지 않게 세로 여백을 `stageH - 140` 으로 제한한다. 줌 컨트롤은 `RIGHT_TOP`(기본 우하단은
+시트에 가린다), `gestureHandling: 'greedy'`(좁은 띠에서 두 손가락을 요구하면 이동이 막힌다).
 
-### 7.8.1 경로 라벨 칩 (Phase 4)
-`components/map/route-label-layer.tsx`. 경로선 중간 지점에 뜨는 칩:
-`bg-card` + `border-hairline` + `rounded-badge` + `text-caption`(12px) + 12px 아이콘, 그림자 없음.
-**한 줄 고정** (`h-6` + `w-max` + `max-w-[220px]`): `w-max` 가 없으면 폭 0 인 오버레이 컨테이너에
-맞춰 칩이 세로로 찢어진다. 넘치면 노선명만 말줄임되고 소요시간은 `flex-none` 으로 항상 남는다.
-대중교통은 `수단 노선명 · 소요시간`(`버스 333 · 1시간 22분`, `페리 MFF · 18분`, 기차는 노선기호가
-명확해 `T4 · 24분`), 환승 시 `버스 333 외 1회 환승 · 1시간 22분`. 차량·도보는 소요시간만.
+마커·폴리라인 색은 **Day 별** 로 `--color-day-0..5` 를 6색 순환한다 (`lib/map/style.ts`).
+수단은 **선 스타일로만** 구분한다 (SPEC §3.4): 차량 실선 / 대중교통 16px 간격 점선 /
+도보 8px 간격 짧은 점선. Canvas API 에는 Tailwind 클래스를 못 쓰므로 `cssVar()` 로 토큰 값을
+읽는다 (hex 하드코딩 금지 유지).
+
+### 7.8.1 구간 정보 행 (Phase 9 — 경로 라벨 칩 대체)
+경로선 위에 뜨던 라벨 칩(`route-label-layer.tsx`)은 **없앴다.** 겹침이 심해 읽히지 않았다.
+그 내용은 시트 리스트의 카드 **사이** 로 옮겼다 (`SegmentRow`):
+`text-caption` + 14px 아이콘 + `--color-text-disabled` 세로선 한 칸 +
+`648m · 버스 333 22분`. 대중교통 노선명은 `transitSummary()` 가 만들고(환승은 `외 N회 환승`),
 아이콘은 `components/routes/icons.ts` 공용 맵 (페리 `Ship` / 기차·전철 `TrainFront` / 버스 `Bus` /
-차량 `Car` / 도보 `Footprints`).
-칩 DOM 은 React 가 그리고(토큰·아이콘 재사용) 위치·표시 여부만 `OverlayView.draw` 에서 계산한다.
-겹치면 우선순위(노선명 있는 라벨 > 소요시간 긴 라벨)가 낮은 쪽을 `visibility:hidden` 으로 숨기고,
-마커 순번을 가리지 않도록 마커 반경 18px 도 점유 영역으로 잡는다. 줌아웃하면 자연히 뒤 순위부터 사라진다.
+차량 `Car` / 도보 `Footprints`). 추정값이면 `예상` 배지(`bg-warning-subtle`).
+탑승 안내가 있는 구간은 탭하면 `.collapsible` 로 `<TransitGuide />` 가 펼쳐진다 —
+칩을 없앤 뒤에도 노선·정류장을 볼 곳이 필요하다.
+선 스타일 범례도 함께 없앴다: 수단이 이 행에 글자로 적히므로 범례가 중복이다.
 
 ### 7.8.2 `<TransitGuide />` · `<DirectionsLink />` (Phase 4)
-`components/routes/`. 마커 바텀시트의 탑승 안내:
+`components/routes/`. 구간 정보 행을 펼쳤을 때의 탑승 안내:
 `승차 정류장 + 출발시각` / `아이콘 + 수단 노선명 + (방면) + N정거장` / `하차 정류장 + 도착시각`,
 도보 구간은 `도보 7분`. 시각은 `formatTripClock` 으로 여행지(시드니) 기준 24시간제 `tabular`.
 추정 시각일 때는 마지막에 caption 으로 알린다.
