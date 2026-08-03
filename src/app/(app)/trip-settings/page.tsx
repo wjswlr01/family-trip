@@ -7,7 +7,7 @@ import { MemberCountRow } from './member-count-row';
 
 /**
  * 여행 설정 — 여행 단위 값을 두는 곳. 마이페이지가 "나" 라면 여기는 "이 여행".
- * 홈 커버의 톱니 아이콘으로 들어온다 (홈은 보는 화면이라 설정을 얹지 않는다).
+ * 마이페이지의 "여행 설정" 줄로 들어온다.
  */
 export default async function TripSettingsPage() {
   const supabase = await createSupabaseServerClient();
@@ -20,7 +20,7 @@ export default async function TripSettingsPage() {
     <div className="flex flex-col pb-[calc(var(--spacing-tabbar)+24px)]">
       <header className="sticky top-0 z-20 flex items-center gap-1 border-b border-hairline bg-card px-2 py-2">
         <Link
-          href="/home"
+          href="/profile"
           aria-label="뒤로"
           className="grid h-11 w-11 flex-none place-items-center rounded-button text-text"
         >

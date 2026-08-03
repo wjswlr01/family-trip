@@ -70,6 +70,8 @@ export function MapTab({ userId }: { userId: string }) {
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<Selection | null>(null);
   const [editingItem, setEditingItem] = useState<ItineraryItem | null>(null);
+  // 편집 시트를 메모 때문에 열었는지 — 그때만 메모로 초점을 보낸다.
+  const [noteTarget, setNoteTarget] = useState(false);
   // 저장 마커에서 "이 Day 에 추가" 를 눌러 시간 선택을 기다리는 장소.
   const [pendingAdd, setPendingAdd] = useState<SavedPlace | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -358,8 +360,12 @@ export function MapTab({ userId }: { userId: string }) {
   }, [placesQ.data, items]);
 
   function onSelectRow(item: ItineraryItem, index: number) {
-    if (editing) setEditingItem(item);
-    else setSelected({ kind: 'placed', item, index });
+    if (editing) {
+      setNoteTarget(false);
+      setEditingItem(item);
+    } else {
+      setSelected({ kind: 'placed', item, index });
+    }
   }
 
   function shiftDay(delta: 1 | -1) {
@@ -415,11 +421,15 @@ export function MapTab({ userId }: { userId: string }) {
     }
   }
 
-  async function onSubmitEdit(input: { day_no: number; time: string }) {
+  async function onSubmitEdit(input: { day_no: number; time: string; note: string }) {
     if (!editingItem || !trip) return;
     setErrorMsg(null);
     try {
-      await updateItem.mutateAsync({ id: editingItem.id, trip_id: trip.id, patch: input });
+      await updateItem.mutateAsync({
+        id: editingItem.id,
+        trip_id: trip.id,
+        patch: { ...input, note: input.note.trim() || null },
+      });
       setEditingItem(null);
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : '일정 수정 실패');
@@ -539,6 +549,16 @@ export function MapTab({ userId }: { userId: string }) {
               }
             : undefined
         }
+        note={selected?.kind === 'placed' ? selected.item.note : null}
+        onEditNote={
+          selected?.kind === 'placed'
+            ? () => {
+                setNoteTarget(true);
+                setEditingItem(selected.item);
+                setSelected(null);
+              }
+            : undefined
+        }
       />
 
       <AddToItinerarySheet
@@ -579,7 +599,9 @@ export function MapTab({ userId }: { userId: string }) {
         initial={{
           day_no: editingItem?.day_no ?? 0,
           time: (editingItem?.time ?? '10:00:00').slice(0, 5),
+          note: editingItem?.note ?? '',
         }}
+        focusNote={noteTarget}
         saving={updateItem.isPending || deleteItem.isPending}
         onSubmit={onSubmitEdit}
         onDelete={onConfirmDelete}

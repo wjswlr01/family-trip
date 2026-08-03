@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
-import { CalendarPlus, ChevronRight, Navigation, Star } from 'lucide-react';
+import clsx from 'clsx';
+import { CalendarPlus, ChevronRight, Navigation, Pencil, Star, StickyNote } from 'lucide-react';
 import { BottomSheet } from '@/components/ui';
 import { CATEGORY_ICON, CATEGORY_LABEL } from '@/components/places/category';
 import { photoUrl, staticMapUrl } from '@/lib/places/media';
@@ -34,6 +35,9 @@ type Props = {
   /** 저장만 한 장소일 때 "이 Day 에 추가" 버튼을 띄운다. */
   dayNo?: number;
   onAddToDay?: () => void;
+  /** 배치된 장소의 그날 메모. onEditNote 를 줄 때만 메모 줄이 나온다. */
+  note?: string | null;
+  onEditNote?: () => void;
 };
 
 /** 지도·리스트에서 장소를 탭했을 때의 액션 시트 (SPEC §3.4.1). */
@@ -46,6 +50,8 @@ export function PlaceActionSheet({
   onDetail,
   dayNo,
   onAddToDay,
+  note,
+  onEditNote,
 }: Props) {
   if (!place) return null;
 
@@ -77,6 +83,25 @@ export function PlaceActionSheet({
             {place.address && <p className="text-body-sm text-text">{place.address}</p>}
           </div>
         </div>
+
+        {onEditNote && (
+          <button
+            type="button"
+            onClick={onEditNote}
+            className="flex items-start gap-2 rounded-card border border-hairline bg-mute px-3 py-2.5 text-left"
+          >
+            <StickyNote className="mt-0.5 h-4 w-4 flex-none text-text-muted" strokeWidth={1.5} />
+            <span
+              className={clsx(
+                'min-w-0 flex-1 whitespace-pre-wrap break-words text-body-sm',
+                note ? 'text-text' : 'text-text-muted',
+              )}
+            >
+              {note || '메모 추가 — 여기서 뭘 할지 적어두세요'}
+            </span>
+            <Pencil className="mt-0.5 h-4 w-4 flex-none text-text-muted" strokeWidth={1.5} />
+          </button>
+        )}
 
         <div className="flex flex-col gap-2">
           <div className="flex gap-2">

@@ -11,6 +11,8 @@ export type ItineraryItem = {
   day_no: number;
   time: string; // "HH:mm:ss" (Postgres time)
   sort_hint: number;
+  /** 그날 그 장소에서 무엇을 할지 적는 메모. 장소가 아니라 배치에 붙는다. */
+  note: string | null;
   created_by: string;
   created_at: string;
   place: {
@@ -27,6 +29,10 @@ export type ItineraryItem = {
   };
 };
 
+/** 조회와 insert 응답이 같은 모양이어야 하므로 한 곳에서 관리한다. */
+const SELECT =
+  'id, trip_id, place_id, day_no, time, sort_hint, note, created_by, created_at, place:places (id, name, address, lat, lng, rating, user_rating_count, google_place_id, category, photo_ref)';
+
 export function useItinerary(tripId: string | null | undefined) {
   return useQuery<ItineraryItem[]>({
     queryKey: ['itinerary', tripId],
@@ -35,9 +41,7 @@ export function useItinerary(tripId: string | null | undefined) {
       const supabase = createSupabaseBrowserClient();
       const { data, error } = await supabase
         .from('itinerary_items')
-        .select(
-          'id, trip_id, place_id, day_no, time, sort_hint, created_by, created_at, place:places (id, name, address, lat, lng, rating, user_rating_count, google_place_id, category, photo_ref)',
-        )
+        .select(SELECT)
         .eq('trip_id', tripId)
         .order('day_no', { ascending: true })
         .order('time', { ascending: true })
@@ -66,9 +70,7 @@ export function useAddItineraryItem() {
       const { data, error } = await supabase
         .from('itinerary_items')
         .insert({ ...input, time: normalizeTime(input.time) })
-        .select(
-          'id, trip_id, place_id, day_no, time, sort_hint, created_by, created_at, place:places (id, name, address, lat, lng, rating, user_rating_count, google_place_id, category, photo_ref)',
-        )
+        .select(SELECT)
         .single();
       if (error) throw error;
       return data as unknown as ItineraryItem;
@@ -82,7 +84,7 @@ export function useAddItineraryItem() {
 type UpdateInput = {
   id: string;
   trip_id: string;
-  patch: Partial<{ day_no: number; time: string; sort_hint: number }>;
+  patch: Partial<{ day_no: number; time: string; sort_hint: number; note: string | null }>;
 };
 
 export function useUpdateItineraryItem() {
@@ -107,6 +109,7 @@ export function useUpdateItineraryItem() {
                 ...('day_no' in patch ? { day_no: patch.day_no! } : {}),
                 ...('time' in patch ? { time: normalizeTime(patch.time!) + ':00' } : {}),
                 ...('sort_hint' in patch ? { sort_hint: patch.sort_hint! } : {}),
+                ...('note' in patch ? { note: patch.note ?? null } : {}),
               }
             : it,
         ),

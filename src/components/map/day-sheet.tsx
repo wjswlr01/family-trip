@@ -13,7 +13,7 @@ import {
 import { CATEGORY_LABEL } from '@/components/places/category';
 import { MODE_ICON, VEHICLE_ICON } from '@/components/routes/icons';
 import { TransitGuide } from '@/components/routes/transit-guide';
-import { dayColorCss } from '@/lib/map/style';
+import { catColorCss, dayColorCss } from '@/lib/map/style';
 import type { DaySegment } from '@/lib/hooks/use-day-routes';
 import type { ItineraryItem } from '@/lib/hooks/use-itinerary';
 import {
@@ -212,7 +212,8 @@ export function DaySheet({
             className="flex h-12 flex-1 items-center justify-center gap-1.5 rounded-button border border-hairline bg-card text-body font-semibold text-text-muted"
           >
             <StickyNote className="h-4 w-4" strokeWidth={1.5} />
-            {dayNote ? '메모 수정' : '메모 추가'}
+            {/* 이 버튼은 Day 전체의 개요를 고친다. 장소별 메모(item.note)와 헷갈리지 않게. */}
+            {dayNote ? '타이틀 수정' : '타이틀 추가'}
           </button>
         </div>
       </div>
@@ -254,9 +255,17 @@ function PlaceRow({
           </span>
         </span>
         <span className="truncate text-caption text-text-muted">
-          {CATEGORY_LABEL[place.category]}
+          {/* 카테고리는 지도 위 필터 칩과 같은 색·굵기로 — 주소와 같은 회색이면 눈에 안 걸린다. */}
+          <span className="font-semibold" style={{ color: catColorCss(place.category) }}>
+            {CATEGORY_LABEL[place.category]}
+          </span>
           {place.address && ` · ${place.address}`}
         </span>
+        {item.note ? (
+          <span className="text-caption text-text line-clamp-2">{item.note}</span>
+        ) : (
+          <span className="text-caption text-text-disabled">메모 추가</span>
+        )}
       </span>
       {editing && <Pencil className="h-4 w-4 flex-none text-accent" strokeWidth={1.5} />}
     </button>

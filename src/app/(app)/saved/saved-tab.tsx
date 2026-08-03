@@ -1,10 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
-import { Trash2 } from 'lucide-react';
+import { List, MapPinned, Trash2 } from 'lucide-react';
 import { ConfirmSheet, PlaceCard, useConfirmSheet } from '@/components/ui';
+import { SavedPlacesMap } from '@/components/map/saved-places-map';
 import { PlacesSearchInput } from '@/components/places/search-input';
 import { SavePlaceSheet } from '@/components/places/save-place-sheet';
 import { AddToItinerarySheet } from '@/components/places/add-to-itinerary-sheet';
@@ -44,6 +45,15 @@ export function SavedTab({ userId }: { userId: string }) {
   const { ask, confirmProps } = useConfirmSheet();
 
   const [filter, setFilter] = useState<CategoryFilter>('all');
+  /**
+   * 목록 / 지도 전환. 지도를 목록 위에 얹지 않고 바꿔치기하는 이유:
+   * 저장 탭은 훑어 내리는 화면이라 상단에 지도를 고정하면 목록이 늘 밀리고,
+   * 좁은 띠에서는 수십 개 핀이 겹쳐 어디 있는지가 오히려 안 보인다.
+   */
+  const [view, setView] = useState<'list' | 'map'>('list');
+  // 지도 핀에서 넘어온 장소 — 그 카드로 스크롤하고 테두리로 표시한다.
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const cardRefs = useRef(new Map<string, HTMLDivElement>());
 
   // 저장 시트 (검색 후)
   const [pickedDetails, setPickedDetails] = useState<PlaceDetails | null>(null);
@@ -74,6 +84,17 @@ export function SavedTab({ userId }: { userId: string }) {
     }
     return c;
   }, [placesQ.data]);
+
+  useEffect(() => {
+    if (!focusId || view !== 'list') return;
+    cardRefs.current.get(focusId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [focusId, view]);
+
+  // 핀을 탭하면 목록으로 돌아가 그 카드를 보여 준다 — 카드에 일정·삭제 버튼이 다 있다.
+  function onPickMarker(p: SavedPlace) {
+    setFocusId(p.id);
+    setView('list');
+  }
 
   async function onSaveConfirm(input: { category: PlaceCategory }) {
     if (!trip || !pickedDetails) return;
@@ -140,9 +161,25 @@ export function SavedTab({ userId }: { userId: string }) {
   }
 
   return (
-    <div className="flex flex-col">
-      <div className="sticky top-0 z-10 border-b border-hairline bg-card px-6 pb-3 pt-3">
-        <h1 className="pb-3 text-title-lg font-semibold text-text">저장한 장소</h1>
+    <div
+      className={clsx(
+        'flex flex-col',
+        // 지도 모드에서만 화면을 꽉 채운다 (목록 모드는 평소처럼 페이지가 스크롤된다).
+        view === 'map' && 'h-[calc(100dvh-var(--spacing-tabbar))] overflow-hidden',
+      )}
+    >
+      <div className="sticky top-0 z-10 flex-none border-b border-hairline bg-card px-6 pb-3 pt-3">
+        <div className="flex items-center gap-2 pb-3">
+          <h1 className="min-w-0 flex-1 text-title-lg font-semibold text-text">저장한 장소</h1>
+          <div className="flex flex-none gap-0.5 rounded-button bg-mute p-0.5">
+            <ViewButton active={view === 'list'} onClick={() => setView('list')} label="목록">
+              <List className="h-4 w-4" strokeWidth={1.5} />
+            </ViewButton>
+            <ViewButton active={view === 'map'} onClick={() => setView('map')} label="지도">
+              <MapPinned className="h-4 w-4" strokeWidth={1.5} />
+            </ViewButton>
+          </div>
+        </div>
         <PlacesSearchInput
           onPick={(details) => {
             setErrorMsg(null);
@@ -151,7 +188,7 @@ export function SavedTab({ userId }: { userId: string }) {
         />
       </div>
 
-      <div className="flex gap-2 overflow-x-auto px-6 py-3">
+      <div className="no-scrollbar flex flex-none gap-2 overflow-x-auto px-6 py-3">
         {(Object.keys(CATEGORY_LABEL) as CategoryFilter[]).map((k) => {
           const active = filter === k;
           return (
@@ -176,6 +213,9 @@ export function SavedTab({ userId }: { userId: string }) {
         })}
       </div>
 
+      {view === 'map' ? (
+        <SavedPlacesMap places={filtered} onSelect={onPickMarker} />
+      ) : (
       <div className="flex flex-col gap-2 px-6 pb-6">
         {placesQ.isLoading ? (
           <FullPageNote>불러오는 중…</FullPageNote>
@@ -190,8 +230,18 @@ export function SavedTab({ userId }: { userId: string }) {
             const scheduled = scheduledPlaceIds.get(p.id);
             const comments = commentsQ.data?.get(p.id);
             return (
-              <PlaceCard
+              <div
                 key={p.id}
+                ref={(el) => {
+                  if (el) cardRefs.current.set(p.id, el);
+                  else cardRefs.current.delete(p.id);
+                }}
+                className={clsx(
+                  'rounded-card',
+                  focusId === p.id && 'ring-2 ring-accent',
+                )}
+              >
+              <PlaceCard
                 category={p.category}
                 title={p.name}
                 meta={p.address ?? ''}
@@ -224,10 +274,12 @@ export function SavedTab({ userId }: { userId: string }) {
                   </button>
                 </div>
               </PlaceCard>
+              </div>
             );
           })
         )}
       </div>
+      )}
 
       {errorMsg && (
         <div className="mx-6 mb-4 rounded-button bg-danger-subtle px-3 py-2 text-body-sm text-danger-strong">
@@ -255,6 +307,33 @@ export function SavedTab({ userId }: { userId: string }) {
 
       <ConfirmSheet {...confirmProps} />
     </div>
+  );
+}
+
+function ViewButton({
+  active,
+  onClick,
+  label,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={clsx(
+        'flex h-9 items-center gap-1 rounded-button px-2.5 text-label font-semibold',
+        active ? 'bg-card text-text' : 'text-text-muted',
+      )}
+    >
+      {children}
+      {label}
+    </button>
   );
 }
 

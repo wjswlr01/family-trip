@@ -18,7 +18,7 @@ export default async function HomePage() {
   // 커버가 full-bleed 라서 좌우 여백은 컨테이너가 아니라 각 섹션이 가진다.
   return (
     <div className="flex flex-col gap-5 pb-6">
-      <TripCover />
+      <TripCover myId={user!.id} />
       <FamilyRow members={(members ?? []) as FamilyMember[]} myId={user!.id} />
       <NextSchedule />
       <BookingsSection userId={user!.id} />

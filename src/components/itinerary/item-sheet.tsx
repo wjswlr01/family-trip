@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Trash2 } from 'lucide-react';
 import { BottomSheet, DayChip } from '@/components/ui';
@@ -11,10 +11,12 @@ type Props = {
   onClose: () => void;
   trip: Trip | null;
   placeName: string | null;
-  initial: { day_no: number; time: string }; // 편집 시작값
+  initial: { day_no: number; time: string; note: string }; // 편집 시작값
   saving?: boolean;
-  onSubmit: (input: { day_no: number; time: string }) => void;
+  onSubmit: (input: { day_no: number; time: string; note: string }) => void;
   onDelete: () => void;
+  /** 열자마자 메모로 초점을 보낸다 — 메모를 고치러 들어온 경우. */
+  focusNote?: boolean;
 };
 
 /**
@@ -30,15 +32,18 @@ export function ItineraryItemSheet({
   saving,
   onSubmit,
   onDelete,
+  focusNote,
 }: Props) {
   const days = trip ? tripDays(trip) : [];
   const [dayNo, setDayNo] = useState(initial.day_no);
   const [hour, setHour] = useState(() => initial.time.split(':')[0] ?? '10');
   const [minute, setMinute] = useState(() => initial.time.split(':')[1] ?? '00');
+  const [note, setNote] = useState(initial.note);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
 
   // 시트가 새로 열리거나 편집 대상이 바뀔 때 초기화
   //   (setState-during-render 패턴 — React 19 권장)
-  const openKey = open ? `${initial.day_no}|${initial.time}` : '';
+  const openKey = open ? `${initial.day_no}|${initial.time}|${initial.note}` : '';
   const [prevOpenKey, setPrevOpenKey] = useState(openKey);
   if (openKey !== prevOpenKey) {
     setPrevOpenKey(openKey);
@@ -47,11 +52,19 @@ export function ItineraryItemSheet({
       const [h = '10', m = '00'] = initial.time.split(':');
       setHour(h);
       setMinute(m);
+      setNote(initial.note);
     }
   }
 
+  useEffect(() => {
+    if (open && focusNote) noteRef.current?.focus();
+  }, [open, focusNote]);
+
   const canSubmit = trip !== null && isValidTime(hour, minute);
-  const dirty = dayNo !== initial.day_no || `${padHour(hour)}:${minute}` !== initial.time;
+  const dirty =
+    dayNo !== initial.day_no ||
+    `${padHour(hour)}:${minute}` !== initial.time ||
+    note.trim() !== initial.note.trim();
 
   if (!trip) return null;
 
@@ -108,6 +121,21 @@ export function ItineraryItemSheet({
           </div>
         </section>
 
+        {/* 그날 그 장소 계획 — 같은 장소를 다른 날에 또 넣으면 메모는 각각이다. */}
+        <section className="flex flex-col gap-2">
+          <div className="text-label font-semibold text-text-muted">메모</div>
+          <textarea
+            ref={noteRef}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={2}
+            maxLength={300}
+            placeholder="예) 창가 자리로 예약, 굴 먼저 시키기"
+            aria-label="장소 메모"
+            className="w-full resize-none rounded-button border border-hairline bg-card px-3 py-2.5 text-body text-text outline-none placeholder:text-text-disabled focus:border-accent"
+          />
+        </section>
+
         <button
           type="button"
           onClick={onDelete}
@@ -131,10 +159,10 @@ export function ItineraryItemSheet({
         <button
           type="button"
           disabled={!canSubmit || !dirty || saving}
-          onClick={() => onSubmit({ day_no: dayNo, time: `${padHour(hour)}:${minute}` })}
+          onClick={() => onSubmit({ day_no: dayNo, time: `${padHour(hour)}:${minute}`, note })}
           className="h-13 flex-1 rounded-button bg-accent text-body-lg font-semibold text-white disabled:bg-accent-disabled"
         >
-          {saving ? '저장 중…' : `Day ${dayNo} · ${padHour(hour)}:${minute} 로 이동`}
+          {saving ? '저장 중…' : `Day ${dayNo} · ${padHour(hour)}:${minute} 로 저장`}
         </button>
       </div>
     </BottomSheet>

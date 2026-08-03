@@ -2,7 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { Camera, LogOut } from 'lucide-react';
+import Link from 'next/link';
+import { Camera, ChevronRight, LogOut, Settings } from 'lucide-react';
 import clsx from 'clsx';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { Avatar } from '@/components/ui';
@@ -213,6 +214,19 @@ export function ProfileEditor({ userEmail, profile }: Props) {
           {error ?? message}
         </div>
       )}
+
+      {/*
+        여행 설정 진입점. 홈 커버 우측 상단은 활동 알림(종)이 쓰게 되었고,
+        인원·Day 참여 같은 값은 한 번 맞추면 다시 안 들어가므로 여기가 맞다.
+      */}
+      <Link
+        href="/trip-settings"
+        className="mt-2 flex h-13 items-center gap-2 rounded-button border border-hairline bg-card px-4 text-body font-semibold text-text"
+      >
+        <Settings className="h-5 w-5 text-text-muted" strokeWidth={1.5} />
+        <span className="flex-1">여행 설정</span>
+        <ChevronRight className="h-5 w-5 text-text-muted" strokeWidth={1.5} />
+      </Link>
 
       <button
         type="button"

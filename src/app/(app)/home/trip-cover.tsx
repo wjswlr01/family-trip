@@ -2,9 +2,9 @@
 
 import { useRef, useState } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
-import { Camera, ImagePlus, Settings } from 'lucide-react';
+import { Camera, ImagePlus } from 'lucide-react';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { ActivityBell } from './activity-bell';
 import {
   tripDateRange,
   tripDday,
@@ -20,7 +20,7 @@ const MAX_BYTES = 8 * 1024 * 1024;
  *
  * 사진 변경은 커버를 탭하거나 우측 상단 카메라 아이콘. 둘 다 같은 파일 선택기를 연다.
  */
-export function TripCover() {
+export function TripCover({ myId }: { myId: string }) {
   const tripQ = useCurrentTrip();
   const trip = tripQ.data ?? null;
   const updateTrip = useUpdateTrip();
@@ -110,13 +110,7 @@ export function TripCover() {
           >
             <Camera className="h-5 w-5" strokeWidth={1.5} />
           </button>
-          <Link
-            href="/trip-settings"
-            aria-label="여행 설정"
-            className="grid h-11 w-11 place-items-center rounded-pill bg-card/85 text-text shadow-fab backdrop-blur-sm"
-          >
-            <Settings className="h-5 w-5" strokeWidth={1.5} />
-          </Link>
+          <ActivityBell myId={myId} />
         </div>
 
         {hasCover && (

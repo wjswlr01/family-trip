@@ -120,6 +120,20 @@ export function destinationUrl(to: { lat: number; lng: number }, mode?: TravelMo
   return `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}${travelmode}`;
 }
 
+/**
+ * 구글맵 **장소 정보** 딥링크 — 사진·메뉴·리뷰가 있는 그 장소의 화면이 열린다.
+ * 위 두 함수(`/maps/dir/`)는 길찾기라서 목적이 다르다. 정보를 보러 넘길 때는 이쪽을 쓴다.
+ * query 는 place_id 를 못 찾았을 때의 폴백이라 이름도 같이 넘겨야 한다.
+ */
+export function placeInfoUrl(name: string, googlePlaceId: string): string {
+  const query = [
+    'api=1',
+    `query=${encodeURIComponent(name)}`,
+    `query_place_id=${encodeURIComponent(googlePlaceId)}`,
+  ].join('&');
+  return `https://www.google.com/maps/search/?${query}`;
+}
+
 /** "차량 12분 · 5.4km" 의 뒷부분. */
 export function formatDuration(sec: number): string {
   const min = Math.max(1, Math.round(sec / 60));

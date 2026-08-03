@@ -9,9 +9,9 @@ import {
   ChevronLeft,
   Clock,
   Coins,
+  ExternalLink,
   Globe,
   MapPin,
-  Navigation,
   Phone,
   Star,
 } from 'lucide-react';
@@ -27,7 +27,7 @@ import { useAddItineraryItem, useItinerary } from '@/lib/hooks/use-itinerary';
 import { usePlace, useSyncPlaceDetails } from '@/lib/hooks/use-places';
 import { todayHours, todayWeekdayIndex } from '@/lib/places/hours';
 import type { OpeningHours } from '@/lib/places/api';
-import { destinationUrl } from '@/lib/routes/types';
+import { placeInfoUrl } from '@/lib/routes/types';
 
 const PRICE_LABEL: Record<string, string> = {
   PRICE_LEVEL_FREE: '무료',
@@ -195,14 +195,17 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
             <span className="truncate">홈페이지</span>
           </a>
         )}
-        {/* 메뉴도 이 링크로 본다 — 구글이 메뉴를 API 로 주지 않아 결국 같은 화면이다. */}
+        {/*
+          장소 정보 화면으로 보낸다 (길찾기가 아니다). 메뉴도 이 링크로 본다 —
+          구글이 메뉴를 API 로 주지 않아 결국 같은 화면이다.
+        */}
         <a
-          href={destinationUrl({ lat: place.lat, lng: place.lng })}
+          href={placeInfoUrl(place.name, place.google_place_id)}
           target="_blank"
           rel="noreferrer"
           className="mt-1 flex h-12 items-center justify-center gap-1.5 rounded-button border border-hairline bg-card text-body font-semibold text-text"
         >
-          <Navigation className="h-4 w-4" strokeWidth={1.5} />
+          <ExternalLink className="h-4 w-4" strokeWidth={1.5} />
           구글맵으로 이동
         </a>
 
@@ -229,25 +232,6 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
           <AmenityChips amenities={place.amenities ?? extras?.amenities ?? null} />
 
           <GoogleReviews reviews={place.reviews ?? extras?.reviews ?? null} />
-
-          <section className="px-6 pt-5">
-            <button
-              type="button"
-              onClick={() => (scheduled ? router.push('/itinerary') : setScheduling(true))}
-              className={clsx(
-                'flex h-12 w-full items-center justify-center gap-1.5 rounded-button text-body font-semibold',
-                scheduled ? 'bg-accent-subtle text-accent' : 'bg-accent text-white',
-              )}
-            >
-              <CalendarPlus className="h-4 w-4" strokeWidth={1.5} />
-              {scheduled ? '일정에서 보기' : '일정에 추가'}
-            </button>
-            {scheduled && (
-              <p className="pt-2 text-body-sm text-text-muted">
-                Day {scheduled.day_no} · {scheduled.time.slice(0, 5)} 에 배정돼 있어요.
-              </p>
-            )}
-          </section>
         </div>
       </div>
 
@@ -255,6 +239,29 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
       <div className="mt-6 border-t border-hairline pt-5">
         <CommentSection placeId={place.id} tripId={place.trip_id} userId={userId} />
       </div>
+
+      {/*
+        일정에 넣는 것이 이 화면의 결론이다. "자세히 보기" 안에 있으면 접힌 채로는
+        보이지 않아 못 찾는다. 가족 의견을 읽은 바로 다음에 두고 항상 노출한다.
+      */}
+      <section className="px-6 pt-5">
+        <button
+          type="button"
+          onClick={() => (scheduled ? router.push('/itinerary') : setScheduling(true))}
+          className={clsx(
+            'flex h-12 w-full items-center justify-center gap-1.5 rounded-button text-body font-semibold',
+            scheduled ? 'bg-accent-subtle text-accent' : 'bg-accent text-white',
+          )}
+        >
+          <CalendarPlus className="h-4 w-4" strokeWidth={1.5} />
+          {scheduled ? '일정에서 보기' : '일정에 추가'}
+        </button>
+        {scheduled && (
+          <p className="pt-2 text-body-sm text-text-muted">
+            Day {scheduled.day_no} · {scheduled.time.slice(0, 5)} 에 배정돼 있어요.
+          </p>
+        )}
+      </section>
 
       {eatery && <WishlistSection placeId={place.id} userId={userId} />}
 

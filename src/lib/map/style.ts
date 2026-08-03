@@ -21,6 +21,11 @@ export function catColorToken(category: PlaceCategory): string {
   return `--color-cat-${category}`;
 }
 
+/** 카테고리 라벨 글자색 — 지도 위 필터 칩과 리스트 카드가 같은 색을 써야 한다. */
+export function catColorCss(category: PlaceCategory): string {
+  return `var(${catColorToken(category)})`;
+}
+
 /** 수단별 선 스타일 (SPEC §3.4): 차량 실선 / 대중교통 점선 / 도보 짧은 점선. */
 export function strokeFor(mode: TravelMode, strokeColor: string): google.maps.PolylineOptions {
   if (mode === 'drive') {

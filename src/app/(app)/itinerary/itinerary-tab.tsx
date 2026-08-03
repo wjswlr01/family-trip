@@ -54,14 +54,14 @@ export function ItineraryTab() {
     return all.filter((it) => it.day_no === dayNo);
   }, [itineraryQ.data, dayNo]);
 
-  async function onSubmitEdit(input: { day_no: number; time: string }) {
+  async function onSubmitEdit(input: { day_no: number; time: string; note: string }) {
     if (!editing || !trip) return;
     setErrorMsg(null);
     try {
       await updateItem.mutateAsync({
         id: editing.id,
         trip_id: trip.id,
-        patch: input,
+        patch: { ...input, note: input.note.trim() || null },
       });
       setEditing(null);
     } catch (e) {
@@ -164,6 +164,7 @@ export function ItineraryTab() {
                 category={it.place.category}
                 title={it.place.name}
                 meta={it.place.address ?? undefined}
+                note={it.note}
                 members={commentsQ.data?.get(it.place_id)?.members}
                 commentCount={commentsQ.data?.get(it.place_id)?.count}
                 isLast={i === items.length - 1}
@@ -206,6 +207,7 @@ export function ItineraryTab() {
         initial={{
           day_no: editing?.day_no ?? 0,
           time: (editing?.time ?? '10:00:00').slice(0, 5),
+          note: editing?.note ?? '',
         }}
         saving={updateItem.isPending || deleteItem.isPending}
         onSubmit={onSubmitEdit}

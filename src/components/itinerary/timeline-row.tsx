@@ -10,6 +10,8 @@ type Props = {
   category: PlaceCategory;
   title: string;
   meta?: string;
+  /** 그날 그 장소 메모 (itinerary_items.note). */
+  note?: string | null;
   members?: { nickname: string; color: string; avatarUrl?: string | null }[];
   commentCount?: number;
   isLast?: boolean;
@@ -29,6 +31,7 @@ export function TimelineRow({
   category,
   title,
   meta,
+  note,
   members,
   commentCount,
   isLast,
@@ -59,6 +62,9 @@ export function TimelineRow({
             </div>
             {meta && (
               <div className="mt-1 text-body-sm text-text-muted line-clamp-1">{meta}</div>
+            )}
+            {note && (
+              <div className="mt-1 text-body-sm text-text line-clamp-2">{note}</div>
             )}
             {(members?.length || commentCount) && (
               <div className="mt-1.5 flex items-center gap-2">

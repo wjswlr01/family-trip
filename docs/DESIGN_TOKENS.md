@@ -287,6 +287,13 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 도보 8px 간격 짧은 점선. Canvas API 에는 Tailwind 클래스를 못 쓰므로 `cssVar()` 로 토큰 값을
 읽는다 (hex 하드코딩 금지 유지).
 
+시트 리스트의 장소 행(`PlaceRow`)은 `[순번 배지] 이름 · 시간 / 카테고리 · 주소 / 메모` 3줄이다.
+- **카테고리 라벨** 은 `catColorCss()` + `font-semibold` — 레이어 필터 칩과 같은 색이어야 눈에 걸린다
+  (주소와 같은 muted 회색이면 묻힌다). 뒤따르는 ` · 주소` 는 muted 그대로.
+- **메모**(`itinerary_items.note`) 는 `text-caption` + `line-clamp-2`, 없으면 `text-text-disabled` 로 `메모 추가`.
+  입력은 장소 액션 시트의 메모 줄 → 일정 수정 시트(§7.8.4).
+- 리스트 아래 Day 개요 버튼은 **`타이틀 추가` / `타이틀 수정`** 이다 — 장소 메모와 용어를 분리했다.
+
 ### 7.8.1 구간 정보 행 (Phase 9 — 경로 라벨 칩 대체)
 경로선 위에 뜨던 라벨 칩(`route-label-layer.tsx`)은 **없앴다.** 겹침이 심해 읽히지 않았다.
 그 내용은 시트 리스트의 카드 **사이** 로 옮겼다 (`SegmentRow`):
@@ -323,6 +330,30 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 `cssVar(catColorToken())` 로 미리 뽑아 넘긴다. `anchor` 는 꼬리 끝, `zIndex: 5`(번호 마커는 10).
 뷰포트(`idle` 시점의 `map.getBounds()`) 안에 있는 장소만 마커를 만들고, 클러스터링은 하지 않는다.
 
+### 7.8.4 장소 메모 (Phase 9)
+`itinerary_items.note` 를 고치는 길은 하나다 — `<PlaceActionSheet />` 의 메모 줄을 탭하면
+`<ItineraryItemSheet />` 가 메모 칸에 초점을 두고 열린다(`focusNote`). 시트를 새로 만들지 않은 이유:
+Day·시각·삭제와 `useUpdateItineraryItem` 배선이 이미 그 시트에 다 있다.
+- 액션 시트의 메모 줄 — `rounded-card bg-mute` + `StickyNote` 14px + 본문(`whitespace-pre-wrap`) + `Pencil`.
+  비어 있으면 muted 로 `메모 추가 — 여기서 뭘 할지 적어두세요`.
+- 시트의 입력 — `rows={2}` `maxLength={300}` `resize-none` textarea, 포커스 시 `border-accent`.
+  비우고 저장하면 `null` 로 지워진다(빈 문자열을 넣지 않는다).
+
+### 7.8.5 저장 탭 지도 `<SavedPlacesMap />` (Phase 9)
+`components/map/saved-places-map.tsx` + `app/(app)/saved/saved-tab.tsx`.
+목록 위에 지도를 **고정하지 않고 바꿔치기**한다 — 저장 탭은 훑어 내리는 화면이라 상단 고정 지도는
+목록을 늘 밀어내고, 좁은 띠에서는 핀이 겹쳐 위치가 오히려 안 읽힌다.
+- 전환은 헤더 제목 줄 우측의 분절 컨트롤(`bg-mute p-0.5 rounded-button` + `h-9` 버튼 2개,
+  켜진 쪽만 `bg-card`). 아이콘은 `List` / `MapPinned` — lucide 의 `Map` 은 전역 `Map` 생성자를 가린다.
+- 지도 모드에서만 부모가 `h-[calc(100dvh-var(--spacing-tabbar))] overflow-hidden` 을 걸고,
+  컴포넌트 자신은 `relative flex-1` 로 높이를 부모에게 맡긴다.
+- 핀은 지도 탭의 저장 레이어(`savedPinUrl`, §7.8.3)를 그대로 재사용한다. 카테고리 필터도 목록과 공유하고
+  필터된 목록에 `fitBounds`(여백 32) 하므로 **뷰포트 컬링이 필요 없다**(한 곳뿐이면 `setZoom(15)`).
+- 마커 탭 → 목록 모드로 돌아가 그 카드로 `scrollIntoView` + `ring-2 ring-accent`. 별도 액션 시트를
+  만들지 않았다 — 카드에 [일정에 넣기]·삭제·상세 진입이 이미 다 있고, 지도 탭의 액션 시트는
+  `placed`(순번·시각) 전제가 있어 저장 탭에서 뜻이 맞지 않는다.
+- 부모의 인라인 콜백으로 마커를 매 렌더 다시 만들지 않게 `selectRef` 에 최신 콜백만 갈아 끼운다.
+
 ### 7.9 `<BottomTabs />` (재작성)
 4탭 고정. 활성 라벨 13·600 accent, 비활성 14·400 muted. 높이 84 + 세이프에어리어 22.
 높이는 `--spacing-tabbar`(= `env(safe-area-inset-bottom) + 75px`) 로도 노출한다. 화면 하단에 고정하는
@@ -330,8 +361,8 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 
 ### 7.10 장소 상세 `/places/[id]` (Phase 6)
 `app/(app)/places/[id]/`. 상단 sticky 헤더(뒤로 `ChevronLeft` 44×44 + 장소명 1줄) →
-사진 캐러셀 → 이름·배지(카테고리·평점·가격대)·요약·주소·연락처 → 편의정보 칩 → 영업시간 →
-메모 → 액션 2개 → (맛집·카페) 메뉴 보기 → (맛집·카페) 먹을 것 → 구글 리뷰 → 가족 코멘트.
+사진 캐러셀 → 이름·배지(카테고리·평점·가격대)·요약·주소·연락처·[구글맵으로 이동] → [자세히 보기]
+(영업시간·편의정보·구글 리뷰) → 가족 코멘트 → **[일정에 추가]** → (맛집·카페) 먹을 것.
 - **`<PhotoCarousel />`** — `aspect-[4/3]`, `snap-x snap-mandatory` 가로 스와이프, 최대 10장, 하단 도트
   (현재 `w-4 bg-white`, 나머지 `w-1.5 bg-white/60`).
   사진이 없는 장소(자연보호구역 등 구글에 사진이 아예 없는 경우)는 정적 지도를 대표 이미지로 쓰고
@@ -345,11 +376,13 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 - **영업시간** — `weekdayDescriptions`(월요일 시작) 를 그대로 나열하고 오늘 요일만 `text` + 600,
   나머지는 muted. 제목 옆 배지에 오늘치를 요약(휴무면 `danger-subtle`, 아니면 `accent-subtle`).
   오늘 판정은 여행지(시드니) 타임존 기준(`todayWeekdayIndex`).
-- **액션 2개** — `h-12` 반반. 왼쪽 `구글맵 길찾기`(hairline 테두리, 목적지만 지정하는 딥링크),
-  오른쪽은 미배치면 `일정에 추가`(accent), 이미 배치됐으면 `일정에서 보기`(accent-subtle).
-- **메뉴 보기** — 카테고리가 맛집·카페일 때만 액션 아래 `h-12` 전체폭 hairline 버튼.
-  구글이 메뉴를 API 로 주지 않아 `?q=place_id:` 딥링크로 구글맵 앱에 넘긴다.
+- **구글맵으로 이동** — 연락처 줄 아래 `h-12` 전체폭 hairline 버튼(`ExternalLink`).
+  **장소 정보** 딥링크(`placeInfoUrl` → `/maps/search/?api=1&query=…&query_place_id=…`)라 사진·메뉴·리뷰가 있는
+  화면이 열린다. 길찾기(`/maps/dir/`)와 헷갈리지 않게 아이콘도 `Navigation` 이 아니다.
+  메뉴도 이 링크가 대신한다 — 구글이 메뉴를 API 로 주지 않아 결국 같은 화면이어서 별도 버튼을 없앴다.
   식사 시간대(아침·점심·저녁)는 별도 줄을 만들지 않고 편의정보 칩에서 같이 보여 준다.
+- **일정에 추가** — `h-12` 전체폭. 미배치면 accent, 배치됐으면 `일정에서 보기`(accent-subtle) + 배정 Day·시각 한 줄.
+  **접는 영역(`자세히 보기`) 밖, 가족 코멘트 바로 아래**에 둔다 — 이 화면의 결론이라 접힌 채로는 못 찾는다.
 - **`<WishlistSection />` (먹을 것)** — 맛집·카페 전용. `components/places/wishlist-section.tsx`.
   hairline `rounded-card` 한 덩어리 안에 행을 쌓고 행 사이만 hairline. 행 = 체크박스 24×24
   (`rounded-badge`, 체크 시 accent 채움) + 텍스트(체크되면 `line-through` muted) +
@@ -403,14 +436,14 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 - **자주 쓰는 문장** — 행 전체가 탭 타깃(`.t-tap`)이고 누르면 곧바로 `<BigView />`. 우측 `X` 는 목록에서 빼기.
   기본 문장(`is_default`)은 삭제 대신 `hidden=true` — 마이그레이션이 다시 심어도 안 돌아온다.
 
-### 7.14 홈 탭 조립 · 여행 설정 (Phase 5 마감)
-홈은 **보는 화면**이다. 설정·편집 컨트롤은 얹지 않고 커버의 톱니로 넘긴다.
+### 7.14 홈 탭 조립 · 여행 설정 (Phase 5 마감 · Phase 9 알림)
+홈은 **보는 화면**이다. 설정·편집 컨트롤은 얹지 않고 마이페이지로 넘긴다.
 순서: 커버 → 가족 아바타 줄 → 다음 일정 → 예약함 → 예산 요약.
 - **`<TripCover />`** — `app/(app)/home/trip-cover.tsx`. `aspect-4/3` full-bleed
   (좌우 여백 없음 — 그래서 홈 컨테이너는 패딩을 갖지 않고 각 섹션이 `px-6` 을 가진다).
   하단 절반에 `bg-linear-to-t from-cover-scrim` 스크림을 깔고 그 위에 D-day 배지 · 여행 제목
   (`text-display`) · 날짜 범위를 흰 글씨로 얹는다. 사진 얼굴이 어두워지지 않게 스크림은 하단 절반만.
-  커버 전체가 사진 교체 탭 타깃(`z-10`)이고, 우측 상단 카메라·톱니 버튼이 그 위(`z-20`)에 뜬다
+  커버 전체가 사진 교체 탭 타깃(`z-10`)이고, 우측 상단 카메라·종 버튼이 그 위(`z-20`)에 뜬다
   (버튼 중첩을 피하려고 형제 요소로 겹친다). 커버가 없으면 업로드 유도 placeholder 를 띄우고
   제목 블록은 이미지 아래에 `text-title-lg text-text` 로 내려 쓴다.
   업로드는 Storage `covers` (public) → `getPublicUrl` → `trips.cover_url`.
@@ -419,8 +452,18 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
   (기존 홈 헤더의 프로필 아이콘을 대체).
 - **다음 일정** — 아직 지나지 않은 첫 일정이 속한 Day 를 앞에서 3개. 일정 시각은 현지 벽시계라
   한국에서 볼 때 기준이 조금 어긋나지만 미리보기라 감수한다 (정확한 순서는 일정 탭).
+- **`<ActivityBell />` (Phase 9)** — `app/(app)/home/activity-bell.tsx`. 커버 우측 상단, 카메라 버튼과 같은
+  `h-11 w-11 rounded-pill bg-card/85 shadow-fab backdrop-blur-sm`. 예전 톱니 자리를 대신한다 —
+  설정은 한 번 맞추면 끝이고, 매일 보는 것은 가족이 무엇을 했는지다.
+  - 새 활동이 있으면 종 위에 `h-2.5 w-2.5 rounded-full bg-danger border-2 border-card` 점.
+    내가 한 활동으로는 켜지 않고, 기준 시각은 `localStorage` (`activity-seen:{tripId}`).
+  - 시트는 `<BottomSheet title="가족 활동" description="최근 30건">` + `max-h-[60vh]` 내부 스크롤.
+    행 = `<Avatar size="lg" />` + `"{닉네임}님이 … · 2시간 전"` 한 문단(`text-body-sm`, 닉네임만 `text-text` 600).
+    열기 직전 확인 시각보다 새로운 남의 활동은 행 배경을 `bg-accent-subtle` 로 표시한다.
+  - 문구는 `activityText()` 가 만든다. 을/를은 한글 받침으로 고르고 영문 상호는 받침 없는 쪽(`를`)으로 읽는다.
 - **여행 설정 `/trip-settings`** — 여행 단위 값을 두는 곳. 마이페이지가 "나" 라면 여기는 "이 여행".
   여행 인원 스테퍼가 홈에서 여기로 옮겨왔다 (예산 계산에는 계속 쓰이므로 값은 그대로 유지).
+  진입은 **마이페이지 하단의 "여행 설정" 줄**(`h-13` hairline + `Settings`/`ChevronRight`), 뒤로는 `/profile`.
 
 ---
 

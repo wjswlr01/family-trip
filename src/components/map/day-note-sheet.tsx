@@ -13,7 +13,7 @@ type Props = {
   onSubmit: (body: string) => void;
 };
 
-/** 그 날의 한 줄 메모 (day_notes). 비우고 저장하면 메모가 지워진다. */
+/** 그 날의 한 줄 타이틀 (day_notes) — "이 날은 무슨 날인지". 비우고 저장하면 지워진다. */
 export function DayNoteSheet({
   open,
   onClose,
@@ -36,7 +36,7 @@ export function DayNoteSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      title="이 날의 메모"
+      title="이 날의 타이틀"
       description={`Day ${dayNo} · ${dateLabel}`}
     >
       <div className="mt-4 flex flex-col gap-2">
@@ -45,10 +45,10 @@ export function DayNoteSheet({
           onChange={(e) => setBody(e.target.value)}
           rows={3}
           placeholder="예) 본다이~쿠지 해안 산책"
-          aria-label="이 날의 메모"
+          aria-label="이 날의 타이틀"
           className="w-full resize-none rounded-button border border-hairline bg-card px-3 py-2.5 text-body text-text outline-none placeholder:text-text-disabled focus:border-accent"
         />
-        <p className="text-caption text-text-muted">비우고 저장하면 메모가 지워집니다.</p>
+        <p className="text-caption text-text-muted">비우고 저장하면 타이틀이 지워집니다.</p>
       </div>
 
       <div className="mt-5 flex gap-2">
