@@ -136,6 +136,27 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* 접히는 섹션 (장소 상세의 "자세히 보기").
+   내용 높이를 미리 몰라도 애니메이션되는 grid 0fr↔1fr 방식.
+   이 애니메이션을 모르는 구형 브라우저에서는 접힘/펼침만 즉시 동작한다. */
+.collapsible {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 260ms ease;
+}
+.collapsible[data-open='true'] {
+  grid-template-rows: 1fr;
+}
+.collapsible > * {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collapsible {
+    transition: none;
+  }
+}
+
 /* 스크롤바만 숨기고 스와이프는 유지 (Day 칩 가로 스크롤) */
 .no-scrollbar {
   scrollbar-width: none;

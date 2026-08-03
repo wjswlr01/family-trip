@@ -13,7 +13,8 @@ export function FamilyRow({ members, myId }: { members: FamilyMember[]; myId: st
   if (members.length === 0) return null;
 
   return (
-    <section className="flex gap-4 overflow-x-auto px-6 no-scrollbar">
+    // overflow-x-auto 는 세로도 같이 자른다 — 내 아바타의 4px 링이 잘리지 않게 py 로 자리를 준다.
+    <section className="flex gap-4 overflow-x-auto px-6 py-1.5 no-scrollbar">
       {members.map((m) => {
         const mine = m.id === myId;
         const body = (

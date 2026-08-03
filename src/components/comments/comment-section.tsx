@@ -21,7 +21,10 @@ type Props = {
 
 /**
  * 가족 코멘트. 채팅 버블 — 본인 것은 우측 정렬 + accent 배경.
- * 입력창은 하단 탭 바로 위에 고정한다 (--spacing-tabbar).
+ *
+ * 입력창은 목록 바로 아래에 둔다. 코멘트가 화면 중간으로 올라오면서(가족 의견 우선)
+ * 화면 하단 고정 입력창은 상관없는 섹션 위를 덮게 되고, 자리를 비워 두려고 넣은
+ * 아래 여백이 문서 중간에 빈 칸으로 남는다.
  */
 export function CommentSection({ placeId, tripId, userId }: Props) {
   const commentsQ = useComments(placeId);
@@ -60,7 +63,7 @@ export function CommentSection({ placeId, tripId, userId }: Props) {
   }
 
   return (
-    <section className="flex flex-col gap-3 px-6 pb-[calc(var(--spacing-tabbar)+24px)]">
+    <section className="flex flex-col gap-3 px-6">
       <h2 className="text-h3 font-semibold text-text">
         가족 코멘트
         {comments.length > 0 && (
@@ -97,7 +100,7 @@ export function CommentSection({ placeId, tripId, userId }: Props) {
 
       <form
         onSubmit={onSubmit}
-        className="fixed inset-x-0 bottom-[var(--spacing-tabbar)] z-30 mx-auto flex w-full max-w-app items-center gap-2 border-t border-hairline bg-card px-6 py-2.5"
+        className="flex items-center gap-2 rounded-card border border-hairline bg-card p-2.5"
       >
         <input
           type="text"
