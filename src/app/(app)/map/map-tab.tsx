@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { importLibrary, setOptions } from '@googlemaps/js-api-loader';
@@ -46,6 +47,7 @@ export function MapTab({ userId }: { userId: string }) {
   const itineraryQ = useItinerary(trip?.id);
   const placesQ = usePlaces(trip?.id);
   const savePlace = useSavePlace();
+  const qc = useQueryClient();
 
   const days = trip ? tripDays(trip) : [];
   const [dayNo, setDayNo] = useState(0);
@@ -144,13 +146,20 @@ export function MapTab({ userId }: { userId: string }) {
       }
 
       setPoiError(null);
-      // 자동완성 세션이 없는 단독 조회다 (placeDetails 의 토큰 없는 경로).
-      placeDetails(placeId)
+      // 같은 POI 를 다시 눌러도 다시 부르지 않는다 — 유료 호출이라 세션 동안 들고 있는다.
+      // 자동완성 세션이 없는 단독 조회이고(토큰 없음), 리뷰·편의정보 같은 비싼 필드는
+      // 저장 후 상세 화면에서 placeExtras 로 딱 한 번 받는다.
+      qc.fetchQuery({
+        queryKey: ['place-details', placeId],
+        queryFn: () => placeDetails(placeId),
+        staleTime: Infinity,
+        gcTime: Infinity,
+      })
         .then(setPoiDetails)
         .catch(() => setPoiError('장소 정보를 불러오지 못했어요'));
     });
     return () => listener.remove();
-  }, [map, savedByGoogleId, router]);
+  }, [map, savedByGoogleId, router, qc]);
 
   async function onSavePoi(input: { category: PlaceCategory }) {
     if (!trip || !poiDetails) return;
