@@ -10,6 +10,8 @@ const MIN_FONT = 8;
 const HEIGHT_FILL = 0.78;
 /** 글자 한 자의 평균 폭 ÷ 글자 크기. 폭에 맞춰 줄일 때 쓰는 어림값. */
 const CHAR_WIDTH = 0.58;
+/** 손가락으로 누를 수 있는 최소 크기. 메뉴판 한 줄은 이보다 얇을 때가 많다. */
+const MIN_TAP = 44;
 
 type Props = {
   src: string;
@@ -46,40 +48,54 @@ export function PhotoLines({ src, lines, overlay, activeIndex, onSelect }: Props
     <div ref={boxRef} className="relative mx-auto w-fit">
       {/* 번역 대상 사진은 blob URL 이라 next/image 로 최적화할 대상이 아니다. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="번역한 사진" className="block max-h-[42vh] max-w-full" />
+      <img src={src} alt="번역한 사진" className="block max-h-[62vh] max-w-full" />
 
-      {lines.map((line, i) => {
-        const text = line.translated || line.source;
-        const font = size ? fitFont(text, line.box, size) : 0;
-        const showText = overlay && font >= MIN_FONT;
-        const active = activeIndex === i;
+      {size &&
+        lines.map((line, i) => {
+          const text = line.translated || line.source;
+          const font = fitFont(text, line.box, size);
+          const showText = overlay && font >= MIN_FONT;
+          const active = activeIndex === i;
 
-        return (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onSelect(i)}
-            aria-label={`${line.source} — ${text}`}
-            className={clsx(
-              'absolute flex items-center justify-center overflow-hidden rounded-[2px] text-center',
-              showText && 'bg-card/85 font-semibold leading-none text-text',
-              active && 'outline outline-2 outline-accent',
-              // 겹쳐 보기가 꺼져 있으면 눌러 볼 수 있다는 것을 옅은 테두리로만 알린다.
-              !active && !overlay && 'outline outline-1 outline-accent/40',
-              active && !showText && 'bg-accent/20',
-            )}
-            style={{
-              left: `${line.box.x}%`,
-              top: `${line.box.y}%`,
-              width: `${line.box.w}%`,
-              height: `${line.box.h}%`,
-              fontSize: showText ? `${font}px` : undefined,
-            }}
-          >
-            {showText ? text : null}
-          </button>
-        );
-      })}
+          const boxW = (line.box.w / 100) * size.w;
+          const boxH = (line.box.h / 100) * size.h;
+
+          return (
+            // 누르는 자리는 줄 중심에 맞춰 44px 까지 넓히고, 보이는 테두리·번역문은
+            // 줄의 실제 크기에 맞춘 자식이 맡는다. 그래서 얇은 줄도 눌리면서 강조는 어긋나지 않는다.
+            <button
+              key={i}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelect(i);
+              }}
+              aria-label={`${line.source} — ${text}`}
+              className="absolute flex items-center justify-center"
+              style={{
+                left: `${line.box.x + line.box.w / 2}%`,
+                top: `${line.box.y + line.box.h / 2}%`,
+                width: Math.max(boxW, MIN_TAP),
+                height: Math.max(boxH, MIN_TAP),
+                transform: 'translate(-50%, -50%)',
+              }}
+            >
+              <span
+                className={clsx(
+                  'flex items-center justify-center overflow-hidden rounded-[2px] text-center',
+                  showText && 'bg-card/85 font-semibold leading-none text-text',
+                  active && 'outline outline-2 outline-accent',
+                  // 겹쳐 보기가 꺼져 있으면 눌러 볼 수 있다는 것을 옅은 테두리로만 알린다.
+                  !active && !overlay && 'outline outline-1 outline-accent/40',
+                  active && !showText && 'bg-accent/20',
+                )}
+                style={{ width: boxW, height: boxH, fontSize: showText ? `${font}px` : undefined }}
+              >
+                {showText ? text : null}
+              </span>
+            </button>
+          );
+        })}
     </div>
   );
 }

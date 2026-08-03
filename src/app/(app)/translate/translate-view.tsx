@@ -7,6 +7,7 @@ import {
   ArrowLeftRight,
   Camera,
   Check,
+  ChevronDown,
   ChevronLeft,
   Copy,
   ExternalLink,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { AddPhraseSheet } from '@/components/translate/add-phrase-sheet';
 import { BigView } from '@/components/translate/big-view';
+import { LinePopup } from '@/components/translate/line-popup';
 import {
   useAddPhrase,
   useDeletePhrase,
@@ -42,6 +44,12 @@ const DIRECTION_LABEL: Record<Direction, string> = {
   'en-ko': 'English → 한국어',
 };
 
+/** 사진 방향 토글에 쓰는 짧은 이름 — 버튼 옆에 들어가야 하므로 화살표만 남긴다. */
+const SHORT_LABEL: Record<Direction, string> = {
+  'ko-en': '한 → EN',
+  'en-ko': 'EN → 한',
+};
+
 export function TranslateView({ userId }: { userId: string }) {
   const router = useRouter();
   const tripQ = useCurrentTrip();
@@ -52,9 +60,9 @@ export function TranslateView({ userId }: { userId: string }) {
   const deletePhrase = useDeletePhrase();
 
   const fileRef = useRef<HTMLInputElement>(null);
-  const photoRef = useRef<HTMLDivElement>(null);
-  const cardRefs = useRef<(HTMLLIElement | null)[]>([]);
-  const [direction, setDirection] = useState<Direction>('ko-en');
+  // 글 번역은 우리가 하고 싶은 말(한→영), 사진 번역은 남이 써 둔 글(영→한)이 기본이다.
+  const [textDirection, setTextDirection] = useState<Direction>('ko-en');
+  const [photoDirection, setPhotoDirection] = useState<Direction>('en-ko');
   const [text, setText] = useState('');
   const [result, setResult] = useState<TranslateResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -67,6 +75,7 @@ export function TranslateView({ userId }: { userId: string }) {
   const [big, setBig] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [savingPhrase, setSavingPhrase] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
 
   // 실패했을 때 구글 번역 앱으로 넘길 원문. 사진 번역이면 인식한 글자를 쓴다.
   const [fallbackText, setFallbackText] = useState('');
@@ -85,7 +94,7 @@ export function TranslateView({ userId }: { userId: string }) {
       const res = await fetch('/api/translate', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text: q, direction }),
+        body: JSON.stringify({ text: q, direction: textDirection }),
       });
       setResult(await readJson<TranslateResult>(res, '번역하지 못했습니다'));
     } catch (e) {
@@ -109,7 +118,7 @@ export function TranslateView({ userId }: { userId: string }) {
 
       const form = new FormData();
       form.append('image', prepared.file);
-      form.append('direction', direction);
+      form.append('direction', photoDirection);
       form.append('width', String(prepared.width));
       form.append('height', String(prepared.height));
       const res = await fetch('/api/translate/image', { method: 'POST', body: form });
@@ -129,19 +138,7 @@ export function TranslateView({ userId }: { userId: string }) {
     setLines([]);
     setActiveLine(null);
     setOverlay(false);
-    cardRefs.current = [];
-  }
-
-  /** 카드 → 사진. 사진에서 그 줄을 표시하고 사진이 보이는 곳까지 올린다. */
-  function selectFromCard(index: number) {
-    setActiveLine(index);
-    photoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-
-  /** 사진 → 카드. 목록에서 짝이 되는 카드로 내려간다. */
-  function selectFromPhoto(index: number) {
-    setActiveLine(index);
-    cardRefs.current[index]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setListOpen(false);
   }
 
   function clearPhoto() {
@@ -220,11 +217,11 @@ export function TranslateView({ userId }: { userId: string }) {
       <div className="px-5 pt-4">
         <button
           type="button"
-          onClick={() => setDirection((d) => (d === 'ko-en' ? 'en-ko' : 'ko-en'))}
-          aria-label={`번역 방향 바꾸기 (지금: ${DIRECTION_LABEL[direction]})`}
+          onClick={() => setTextDirection((d) => (d === 'ko-en' ? 'en-ko' : 'ko-en'))}
+          aria-label={`글 번역 방향 바꾸기 (지금: ${DIRECTION_LABEL[textDirection]})`}
           className="t-tap flex w-full items-center justify-center gap-3 rounded-button border border-hairline bg-card t-lg font-semibold text-text"
         >
-          {DIRECTION_LABEL[direction]}
+          {DIRECTION_LABEL[textDirection]}
           <ArrowLeftRight className="h-5 w-5 text-accent" strokeWidth={2} />
         </button>
       </div>
@@ -235,7 +232,7 @@ export function TranslateView({ userId }: { userId: string }) {
           onChange={(e) => setText(e.target.value)}
           rows={3}
           maxLength={2000}
-          placeholder={direction === 'ko-en' ? '한국어로 적으세요' : 'Type in English'}
+          placeholder={textDirection === 'ko-en' ? '한국어로 적으세요' : 'Type in English'}
           className="w-full resize-none rounded-card border border-hairline bg-card p-4 leading-relaxed text-text outline-none focus:border-accent"
         />
       </div>
@@ -272,11 +269,28 @@ export function TranslateView({ userId }: { userId: string }) {
         />
       </div>
 
+      {/* 사진 방향은 글 방향과 따로 둔다 — 글은 내가 할 말, 사진은 남이 써 둔 글이라 반대다. */}
+      <div className="flex justify-end px-5 pt-1.5">
+        <button
+          type="button"
+          onClick={() => setPhotoDirection((d) => (d === 'ko-en' ? 'en-ko' : 'ko-en'))}
+          aria-label={`사진 번역 방향 바꾸기 (지금: ${DIRECTION_LABEL[photoDirection]})`}
+          className="flex h-11 items-center gap-1.5 rounded-button px-2 t-sm font-semibold text-text-muted"
+        >
+          <Camera className="h-4 w-4" strokeWidth={1.5} />
+          {SHORT_LABEL[photoDirection]}
+          <ArrowLeftRight className="h-4 w-4 text-accent" strokeWidth={2} />
+        </button>
+      </div>
+
       {errorMsg && (
         <div className="mx-5 mt-3 flex flex-col gap-2 rounded-card bg-danger-subtle p-4">
           <p className="t-md font-semibold text-danger-strong">{errorMsg}</p>
           <a
-            href={googleTranslateUrl(fallbackText || text, direction)}
+            href={googleTranslateUrl(
+              fallbackText || text,
+              photoUrl ? photoDirection : textDirection,
+            )}
             target="_blank"
             rel="noreferrer"
             className="t-tap flex items-center justify-center gap-2 rounded-button bg-card t-md font-semibold text-text"
@@ -294,19 +308,25 @@ export function TranslateView({ userId }: { userId: string }) {
       {(result || photoUrl) && (
         <section className="mx-5 mt-3 overflow-hidden rounded-card border border-hairline bg-card">
           {photoUrl && (
-            <div ref={photoRef} className="scroll-mt-16 bg-mute p-2">
+            // 사진의 빈 곳을 누르면 골라 둔 줄을 놓는다.
+            <div className="bg-mute p-2" onClick={() => setActiveLine(null)}>
               {lines.length > 0 ? (
                 <PhotoLines
                   src={photoUrl}
                   lines={lines}
                   overlay={overlay}
                   activeIndex={activeLine}
-                  onSelect={selectFromPhoto}
+                  onSelect={setActiveLine}
                 />
               ) : (
                 // 글자를 못 찾았을 때도 무엇을 찍었는지는 보여 준다.
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={photoUrl} alt="번역한 사진" className="mx-auto block max-h-[42vh]" />
+                <img src={photoUrl} alt="번역한 사진" className="mx-auto block max-h-[62vh]" />
+              )}
+              {lines.length > 0 && (
+                <p className="pt-1.5 text-center t-xs text-text-muted">
+                  읽고 싶은 줄을 누르세요
+                </p>
               )}
             </div>
           )}
@@ -360,47 +380,57 @@ export function TranslateView({ userId }: { userId: string }) {
                 {overlay ? '겹쳐 보기 끄기' : '사진에 겹쳐 보기'}
               </button>
 
-              <div className="flex items-baseline justify-between border-t border-hairline px-4 pt-3">
-                <h2 className="t-md font-semibold text-text">
-                  줄별 번역
-                  <span className="ml-1.5 t-xs font-normal text-text-muted tabular">
-                    {lines.length}
-                  </span>
-                </h2>
-                <span className="t-xs text-text-muted">사진에서 줄을 눌러도 됩니다</span>
-              </div>
+              {/* 기본은 접어 둔다 — 사진에서 줄을 눌러 읽는 것이 먼저이고, 목록은 훑을 때만 편다. */}
+              <button
+                type="button"
+                onClick={() => setListOpen((v) => !v)}
+                aria-expanded={listOpen}
+                aria-controls="translate-lines"
+                className="t-tap flex w-full items-center justify-center gap-2 border-t border-hairline t-md font-semibold text-text"
+              >
+                {listOpen ? '줄별 번역 접기' : '줄별 번역 전체 보기'}
+                <span className="t-xs font-normal text-text-muted tabular">{lines.length}</span>
+                <ChevronDown
+                  className={clsx('h-4 w-4 transition-transform duration-200', listOpen && 'rotate-180')}
+                  strokeWidth={1.5}
+                />
+              </button>
 
-              <ul className="flex flex-col gap-2 p-3">
-                {lines.map((line, i) => (
-                  <li
-                    key={i}
-                    ref={(el) => {
-                      cardRefs.current[i] = el;
-                    }}
-                    className={clsx(
-                      'flex scroll-mt-16 items-center gap-2 rounded-card border p-3',
-                      activeLine === i ? 'border-accent bg-accent-subtle' : 'border-hairline',
-                    )}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => selectFromCard(i)}
-                      className="min-w-0 flex-1 text-left"
-                    >
-                      <span className="block t-xs text-text-muted">{line.source}</span>
-                      <span className="block t-lg font-semibold text-text">{line.translated}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setBig(line.translated)}
-                      aria-label={`${line.translated} 크게 보기`}
-                      className="grid h-11 w-11 flex-none place-items-center rounded-button text-text-muted"
-                    >
-                      <Maximize2 className="h-5 w-5" strokeWidth={1.5} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              {/* 접혀 있을 때도 DOM 에 남겨야 높이 애니메이션이 되므로, inert 로 초점·낭독에서 뺀다. */}
+              <div id="translate-lines" className="collapsible" data-open={listOpen} inert={!listOpen}>
+                <div>
+                  <ul className="flex flex-col gap-2 p-3">
+                    {lines.map((line, i) => (
+                      <li
+                        key={i}
+                        className={clsx(
+                          'flex items-center gap-2 rounded-card border p-3',
+                          activeLine === i ? 'border-accent bg-accent-subtle' : 'border-hairline',
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setActiveLine(i)}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <span className="block t-xs text-text-muted">{line.source}</span>
+                          <span className="block t-lg font-semibold text-text">
+                            {line.translated}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setBig(line.translated)}
+                          aria-label={`${line.translated} 크게 보기`}
+                          className="grid h-11 w-11 flex-none place-items-center rounded-button text-text-muted"
+                        >
+                          <Maximize2 className="h-5 w-5" strokeWidth={1.5} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
             </div>
           )}
         </section>
@@ -457,6 +487,14 @@ export function TranslateView({ userId }: { userId: string }) {
         saving={savingPhrase}
         onSubmit={onSavePhrase}
       />
+
+      {activeLine !== null && lines[activeLine] && (
+        <LinePopup
+          line={lines[activeLine]}
+          onBig={setBig}
+          onClose={() => setActiveLine(null)}
+        />
+      )}
 
       {big !== null && <BigView text={big} onClose={() => setBig(null)} />}
     </div>
