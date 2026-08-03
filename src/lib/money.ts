@@ -20,6 +20,15 @@ export function formatMoney(amount: number, currency: Currency, krwPerAud: numbe
   return `${formatAud(amount)} (${formatKrw(amount * krwPerAud)})`;
 }
 
+/**
+ * 원화를 앞세운 표기 — "1,111,000원 (A$1,234)".
+ * 예산 화면의 기본 표기다. 가족이 체감하는 단위가 원화이므로 원화를 먼저 읽게 한다.
+ */
+export function formatKrwFirst(amount: number, currency: Currency, krwPerAud: number): string {
+  if (currency === 'KRW') return formatKrw(amount);
+  return `${formatKrw(amount * krwPerAud)} (${formatAud(amount)})`;
+}
+
 /** 통화가 섞이므로 합계는 AUD 로 모은다. 표시용 원화는 여기에 환율을 곱해 만든다. */
 export function toAud(amount: number, currency: Currency, krwPerAud: number): number {
   return currency === 'KRW' ? amount / krwPerAud : amount;

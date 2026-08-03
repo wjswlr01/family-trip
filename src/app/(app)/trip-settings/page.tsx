@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ChevronLeft } from 'lucide-react';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { DayMembersSection } from './day-members-section';
 import { MemberCountRow } from './member-count-row';
 
 /**
@@ -32,6 +33,7 @@ export default async function TripSettingsPage() {
 
       <div className="flex flex-col gap-5 px-6 py-6">
         <MemberCountRow />
+        <DayMembersSection />
         <p className="text-body-sm text-text-muted">환율은 예산 화면에서 바꿉니다.</p>
       </div>
     </div>

@@ -31,8 +31,8 @@
   → [자세히 보기](요일별 영업시간·편의정보·구글 리뷰·일정에 추가) → 가족 코멘트 → 먹을 것.
   판단에 필요한 값은 접지 않고, 훑어보는 값만 접는다
 - **마이페이지**: 닉네임, 프로필 사진 업로드, 개인 색상(자동 배정, 변경 가능)
-- **여행 설정** (`/trip-settings`): 여행 인원. 마이페이지가 "나" 라면 여기는 "이 여행".
-  환율은 예산 화면에서 바꾼다.
+- **여행 설정** (`/trip-settings`): 여행 인원(기본값) + 일자별 인원(기본값과 다른 날만).
+  마이페이지가 "나" 라면 여기는 "이 여행". 환율은 예산 화면에서 바꾼다.
 - **예산** (Phase 8): 홈의 예산 요약 카드 → `/budget`. 탭은 4개로 고정이라 새 탭을 만들지 않는다.
 - **번역 FAB** (Phase 7): 모든 화면 우하단 고정 (bottom-right, 하단 탭 위 16px, 우측 16px)
 
@@ -90,14 +90,23 @@
 - 두 갈래를 한 화면에서 합산한다: **예약함 금액**(bookings.amount) + **직접 적은 예상 비용**(budget_items).
 - 예약 유형은 예산 분류에 대응한다: 항공→항공, 호텔·에어비앤비→숙소, 투어→투어, 렌트카→교통.
 - **환율 API 를 붙이지 않는다.** `trips.krw_per_aud` 를 가족이 앱에서 직접 고치고, 모든 금액에 원화 환산을 함께 보여 준다. 계획 단계의 어림 계산이라 실시간 정확도보다 "우리가 합의한 환율" 이 맞다.
-- 통화가 AUD·KRW 로 섞이므로 **합계는 AUD 로 모으고** 표시할 때 환율을 곱한다. 1인당 금액은 `trips.member_count` 로 나눈다.
+- 통화가 AUD·KRW 로 섞이므로 **합계는 AUD 로 모으고** 표시할 때 환율을 곱한다.
+- **표시 기본 통화는 원화.** 가족이 체감하는 단위가 원화라 원화를 앞세우고 AUD 를 괄호로 붙인다 — `1,111,000원 (A$1,234)`. 총액·1인당·소계 모두 같다. 입력은 AUD·KRW 둘 다 받는다.
 - 금액이 비어 있는 예약은 **"미정"** 으로 표시하고 합계에서 제외하되, 몇 건이 빠졌는지 항상 알린다 (합계를 과소평가한 채로 믿지 않게).
+- **카테고리별 / 일자별** 두 갈래로 본다. 일자별은 Day 0~N 목록 + 각 날의 합계·항목 수, 펼치면 그 날 항목과 1인당 금액.
+  - 예약의 Day 는 `start_at` 의 현지 벽시계 날짜를 `trips.start_date` 와 견줘 구한다. 숙소처럼 여러 날에 걸친 예약은 **시작일에 붙이고 "4박" 을 함께 보여 준다** (날짜마다 쪼개면 합계가 이중으로 잡힌다).
+  - 항공권은 출발·귀국 편 모두 여행 전체를 위한 비용이라 특정 일차에 넣지 않는다. 여행 기간 밖의 예약, `day_no` 가 없는 항목과 함께 **"기간 전체"** 로 묶는다.
+- **1인당은 그 날 인원으로 나눈다.** 여행 중간에 인원이 바뀌므로(예: Day 3 에 합류해 5→6명) `trip_day_members` 의 그 날 인원을 쓰고, 없으면 `trips.member_count`. 전체 1인당은 각 날의 1인당을 더한 값이다.
+  - "기간 전체" 묶음은 **여행 중 최대 인원** 으로 나누고 그 기준을 화면에 밝힌다 — 인원수만큼 산 비용이라 적은 인원으로 나누면 1인당이 부풀려진다.
 
 ## 4. DB 스키마 (Supabase / Postgres, RLS 필수)
 - **profiles**: id(uuid, auth.users FK), nickname, avatar_url, color, created_at
 - **trips**: id, title, cover_url, start_date, end_date, member_count(int, default 6), krw_per_aud(numeric, default 900), created_by
   - `krw_per_aud` = 예산 화면의 원화 환산 기준. 환율 API 대신 사용자가 앱에서 직접 고친다(§3.6).
-  - `member_count` = 실제 여행 인원. 앱 가입자 수(profiles 행 수)와 다를 수 있어 별도로 둔다(앱 미사용 가족·유아 동반 등). 예산 기능의 1인당 금액 계산 기준.
+  - `member_count` = 실제 여행 인원의 **기본값**. 앱 가입자 수(profiles 행 수)와 다를 수 있어 별도로 둔다(앱 미사용 가족·유아 동반 등). 일자별 예외는 `trip_day_members`.
+- **trip_day_members**: trip_id, day_no, member_count, updated_at — 기본 인원과 다른 날만 행이 있다. primary key(trip_id, day_no)
+  - jsonb 맵을 `trips` 에 두지 않은 이유: 맵은 한 칸을 고치려면 전체를 읽어 다시 써야 해 두 사람이 서로 다른 날을 동시에 고치면 앞의 수정이 지워진다(설정은 가족 전원이 고칠 수 있다). 행 단위 upsert 는 그런 문제가 없고 `day_no >= 0`·`member_count > 0` 을 DB 제약으로 지킬 수 있다. 행 수는 여행 일수만큼이라 조회 비용도 문제되지 않는다.
+  - 기본 인원과 같아지면 행을 지운다 — 행이 있다는 것 자체가 "이 날은 다르다" 는 뜻이어야 한다.
 - **bookings**: id, trip_id, type(enum: flight|rentcar|hotel|airbnb|tour), title, start_at, end_at, ref_no, link_url, voucher_path, amount(numeric, nullable), currency(text, 'AUD'|'KRW', default 'AUD'), amount_note, created_by
   - `amount` 이 null = 아직 예약 전. 예산 합계에서 "미정" 으로 빠진다. `amount_note` 는 "1인당"·"총액"·"보증금 별도" 같은 금액의 단서.
 - **places**: id, trip_id, google_place_id, name, lat, lng, address, rating, user_rating_count, photo_ref, photo_refs(jsonb), opening_hours(jsonb), current_opening_hours(jsonb), editorial_summary, phone, website_uri, price_level, amenities(jsonb), reviews(jsonb), details_synced_at, details_version(int), category(enum: food|cafe|sight|etc), memo(사용하지 않음 — 코멘트로 대체, 컬럼만 남김), created_by
