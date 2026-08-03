@@ -42,22 +42,24 @@ export function useAddWishlistItem() {
     mutationFn: async ({
       place_id,
       text,
-      author,
+      userId,
     }: {
       place_id: string;
       text: string;
-      author: CommentAuthor;
+      userId: string;
+      /** 낙관적 행에 붙일 작성자. 프로필을 아직 못 받아왔으면 없어도 저장은 된다. */
+      author: CommentAuthor | null;
     }) => {
       const supabase = createSupabaseBrowserClient();
       const { data, error } = await supabase
         .from('place_wishlist')
-        .insert({ place_id, text, created_by: author.id })
+        .insert({ place_id, text, created_by: userId })
         .select(COLUMNS)
         .single();
       if (error) throw error;
       return data as unknown as WishlistItem;
     },
-    onMutate: async ({ place_id, text, author }) => {
+    onMutate: async ({ place_id, text, userId, author }) => {
       const k = key(place_id);
       await qc.cancelQueries({ queryKey: k });
       const prev = qc.getQueryData<WishlistItem[]>(k);
@@ -66,7 +68,7 @@ export function useAddWishlistItem() {
         place_id,
         text,
         checked: false,
-        created_by: author.id,
+        created_by: userId,
         created_at: new Date().toISOString(),
         author,
       };

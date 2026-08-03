@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Check, Plus, Trash2, UtensilsCrossed } from 'lucide-react';
 import { Avatar } from '@/components/ui';
@@ -26,21 +26,27 @@ export function WishlistSection({ placeId, userId }: Props) {
   const toggleItem = useToggleWishlistItem();
   const deleteItem = useDeleteWishlistItem();
 
+  const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const items = listQ.data ?? [];
-  const me = profileQ.data;
+  const me = profileQ.data ?? null;
   const eaten = items.filter((it) => it.checked).length;
+  const empty = draft.trim().length === 0;
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const text = draft.trim();
-    if (!text || !me) return;
+    // 아직 아무것도 안 적었으면 막지 말고 입력창으로 데려간다.
+    if (!text) {
+      inputRef.current?.focus();
+      return;
+    }
     setDraft('');
     setErrorMsg(null);
     try {
-      await addItem.mutateAsync({ place_id: placeId, text, author: me });
+      await addItem.mutateAsync({ place_id: placeId, text, userId, author: me });
     } catch (err) {
       setDraft(text);
       setErrorMsg(err instanceof Error ? err.message : '추가하지 못했어요');
@@ -104,19 +110,28 @@ export function WishlistSection({ placeId, userId }: Props) {
 
       <form onSubmit={onSubmit} className="flex items-center gap-2">
         <input
+          ref={inputRef}
           type="text"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           maxLength={100}
-          placeholder="예: 바라문디 피시앤칩스"
+          placeholder="먹고 싶은 것을 적으세요"
           aria-label="먹을 것 입력"
-          className="h-11 min-w-0 flex-1 rounded-button bg-mute px-3.5 text-body outline-none placeholder:text-text-muted"
+          className="h-11 min-w-0 flex-1 rounded-button border border-hairline bg-mute px-3.5 text-body outline-none placeholder:text-text-disabled focus:border-accent"
         />
+        {/*
+          비어 있을 때 disabled 로 막으면 왜 안 눌리는지 알 수 없다. 흐리게만 두고
+          누르면 입력창으로 초점을 보낸다. 저장 중일 때만 실제로 잠근다.
+        */}
         <button
           type="submit"
-          disabled={!draft.trim() || !me || addItem.isPending}
+          disabled={addItem.isPending}
+          aria-disabled={empty}
           aria-label="먹을 것 추가"
-          className="grid h-11 w-11 flex-none place-items-center rounded-button bg-accent text-white disabled:bg-accent-disabled"
+          className={clsx(
+            'grid h-11 w-11 flex-none place-items-center rounded-button text-white',
+            empty ? 'bg-accent-disabled' : 'bg-accent',
+          )}
         >
           <Plus className="h-5 w-5" strokeWidth={1.5} />
         </button>

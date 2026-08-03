@@ -7,9 +7,12 @@ import { importLibrary, setOptions } from '@googlemaps/js-api-loader';
 import { ChevronRight, Star } from 'lucide-react';
 import { BottomSheet, DayChip } from '@/components/ui';
 import { CATEGORY_ICON, CATEGORY_LABEL } from '@/components/places/category';
+import { SavePlaceSheet } from '@/components/places/save-place-sheet';
 import { photoUrl, staticMapUrl } from '@/lib/places/media';
 import { requireGoogleMapsKey } from '@/lib/env';
+import { guessCategory, placeDetails, type PlaceDetails } from '@/lib/places/api';
 import { tripDays, useCurrentTrip } from '@/lib/hooks/use-current-trip';
+import { usePlaces, useSavePlace, type PlaceCategory } from '@/lib/hooks/use-places';
 import { useItinerary, type ItineraryItem } from '@/lib/hooks/use-itinerary';
 import { useDayRoutes, type DaySegment } from '@/lib/hooks/use-day-routes';
 import { RouteLabelLayer, type RouteLabel } from '@/components/map/route-label-layer';
@@ -37,14 +40,19 @@ type Libs = {
   encoding: typeof google.maps.geometry.encoding;
 };
 
-export function MapTab() {
+export function MapTab({ userId }: { userId: string }) {
   const tripQ = useCurrentTrip();
   const trip = tripQ.data ?? null;
   const itineraryQ = useItinerary(trip?.id);
+  const placesQ = usePlaces(trip?.id);
+  const savePlace = useSavePlace();
 
   const days = trip ? tripDays(trip) : [];
   const [dayNo, setDayNo] = useState(0);
   const [selected, setSelected] = useState<ItineraryItem | null>(null);
+  // 구글이 그려 주는 POI 를 누른 결과. 저장 전이라 아직 우리 장소가 아니다.
+  const [poiDetails, setPoiDetails] = useState<PlaceDetails | null>(null);
+  const [poiError, setPoiError] = useState<string | null>(null);
   const router = useRouter();
 
   const { segments } = useDayRoutes(trip, dayNo);
@@ -101,7 +109,6 @@ export function MapTab() {
             zoom: 12,
             disableDefaultUI: true,
             zoomControl: true,
-            clickableIcons: false,
           }),
         );
       } catch (e) {
@@ -112,6 +119,64 @@ export function MapTab() {
       cancelled = true;
     };
   }, []);
+
+  // ---- 구글 POI 클릭 ----
+  // 지도에 보이는 식당·명소를 눌렀을 때 구글 기본 정보창이 아니라 우리 화면으로 잇는다.
+  // 이미 저장한 곳이면 상세로, 아니면 저장 시트를 띄운다.
+  const savedByGoogleId = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const p of placesQ.data ?? []) m.set(p.google_place_id, p.id);
+    return m;
+  }, [placesQ.data]);
+
+  useEffect(() => {
+    if (!map) return;
+    const listener = map.addListener('click', (e: google.maps.MapMouseEvent) => {
+      const placeId = (e as google.maps.IconMouseEvent).placeId;
+      if (!placeId) return;
+      // 구글 기본 정보창을 막는다 — 이 이벤트에만 있는 메서드다.
+      e.stop();
+
+      const savedId = savedByGoogleId.get(placeId);
+      if (savedId) {
+        router.push(`/places/${savedId}`);
+        return;
+      }
+
+      setPoiError(null);
+      // 자동완성 세션이 없는 단독 조회다 (placeDetails 의 토큰 없는 경로).
+      placeDetails(placeId)
+        .then(setPoiDetails)
+        .catch(() => setPoiError('장소 정보를 불러오지 못했어요'));
+    });
+    return () => listener.remove();
+  }, [map, savedByGoogleId, router]);
+
+  async function onSavePoi(input: { category: PlaceCategory }) {
+    if (!trip || !poiDetails) return;
+    setPoiError(null);
+    try {
+      const saved = await savePlace.mutateAsync({
+        trip_id: trip.id,
+        google_place_id: poiDetails.id,
+        name: poiDetails.displayName,
+        lat: poiDetails.lat,
+        lng: poiDetails.lng,
+        address: poiDetails.formattedAddress || null,
+        rating: poiDetails.rating,
+        user_rating_count: poiDetails.userRatingCount,
+        photo_ref: poiDetails.photoName,
+        photo_refs: poiDetails.photoNames,
+        opening_hours: poiDetails.openingHours,
+        category: input.category,
+        created_by: userId,
+      });
+      setPoiDetails(null);
+      router.push(`/places/${saved.id}`);
+    } catch (e) {
+      setPoiError(e instanceof Error ? e.message : '저장 실패');
+    }
+  }
 
   // ---- 마커 · 폴리라인 ----
   const overlaysRef = useRef<{ setMap: (m: google.maps.Map | null) => void }[]>([]);
@@ -223,10 +288,10 @@ export function MapTab() {
             blockers={markerPositions}
           />
         )}
-        {(mapError || (map && items.length === 0)) && (
+        {(mapError || poiError || (map && items.length === 0)) && (
           <div className="pointer-events-none absolute inset-x-6 top-6">
             <p className="rounded-card border border-hairline bg-card/95 p-4 text-center text-body-sm text-text-muted">
-              {mapError ?? '이 날에 배치된 장소가 없어요.'}
+              {mapError ?? poiError ?? '이 날에 배치된 장소가 없어요.'}
             </p>
           </div>
         )}
@@ -277,6 +342,15 @@ export function MapTab() {
           </div>
         )}
       </BottomSheet>
+
+      <SavePlaceSheet
+        open={poiDetails !== null}
+        onClose={() => setPoiDetails(null)}
+        details={poiDetails}
+        initialCategory={poiDetails ? guessCategory(poiDetails) : 'etc'}
+        saving={savePlace.isPending}
+        onConfirm={onSavePoi}
+      />
     </div>
   );
 }

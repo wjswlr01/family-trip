@@ -12,7 +12,7 @@ type Props = {
   details: PlaceDetails | null;
   initialCategory?: PlaceCategory;
   saving?: boolean;
-  onConfirm: (input: { category: PlaceCategory; memo: string }) => void;
+  onConfirm: (input: { category: PlaceCategory }) => void;
 };
 
 const CATEGORIES: { value: PlaceCategory; label: string }[] = [
@@ -24,11 +24,10 @@ const CATEGORIES: { value: PlaceCategory; label: string }[] = [
 
 /**
  * 사용자가 검색 결과에서 하나 선택했을 때 뜨는 시트.
- * 카테고리·메모를 입력받아 places 에 저장.
+ * 카테고리만 골라 places 에 저장한다 — 하고 싶은 말은 저장 뒤 코멘트로 적는다.
  */
 export function SavePlaceSheet({ open, onClose, details, initialCategory = 'etc', saving, onConfirm }: Props) {
   const [category, setCategory] = useState<PlaceCategory>(initialCategory);
-  const [memo, setMemo] = useState('');
 
   // details 가 새로 오면 상태 초기화
   const detailsKey = details?.id ?? '';
@@ -36,7 +35,6 @@ export function SavePlaceSheet({ open, onClose, details, initialCategory = 'etc'
   if (detailsKey !== prevKey) {
     setPrevKey(detailsKey);
     setCategory(initialCategory);
-    setMemo('');
   }
 
   if (!details) return null;
@@ -48,7 +46,7 @@ export function SavePlaceSheet({ open, onClose, details, initialCategory = 'etc'
       title="저장하기"
       description={`${details.displayName} · ${details.formattedAddress}`}
     >
-      <div className="mt-4 flex flex-col gap-4">
+      <div className="mt-4">
         <section className="flex flex-col gap-2">
           <div className="text-label font-semibold text-text-muted">카테고리</div>
           <div className="flex flex-wrap gap-2">
@@ -73,20 +71,6 @@ export function SavePlaceSheet({ open, onClose, details, initialCategory = 'etc'
             })}
           </div>
         </section>
-
-        <section className="flex flex-col gap-2">
-          <div className="text-label font-semibold text-text-muted">
-            메모 <span className="font-normal">(선택)</span>
-          </div>
-          <textarea
-            value={memo}
-            onChange={(e) => setMemo(e.target.value)}
-            rows={3}
-            placeholder="예: 예약 필수, 저녁 6시 오픈"
-            className="min-h-[76px] resize-none rounded-card border border-hairline bg-mute px-3.5 py-3 text-body text-text outline-none focus:border-accent placeholder:text-text-muted"
-            maxLength={500}
-          />
-        </section>
       </div>
 
       <div className="mt-5 flex gap-2">
@@ -100,7 +84,7 @@ export function SavePlaceSheet({ open, onClose, details, initialCategory = 'etc'
         </button>
         <button
           type="button"
-          onClick={() => onConfirm({ category, memo: memo.trim() })}
+          onClick={() => onConfirm({ category })}
           disabled={saving}
           className="h-13 flex-1 rounded-button bg-accent text-body-lg font-semibold text-white disabled:bg-accent-disabled"
         >

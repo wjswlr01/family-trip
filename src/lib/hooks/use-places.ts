@@ -38,7 +38,6 @@ export type SavedPlace = {
   amenities: Amenities | null;
   reviews: PlaceReview[] | null;
   category: PlaceCategory;
-  memo: string | null;
   created_by: string;
   created_at: string;
 };
@@ -90,7 +89,6 @@ export type SavePlaceInput = {
   photo_refs: string[];
   opening_hours: OpeningHours | null;
   category: PlaceCategory;
-  memo: string | null;
   created_by: string;
 };
 
@@ -113,29 +111,6 @@ export function useSavePlace() {
     },
     onSuccess: (_, variables) => {
       qc.invalidateQueries({ queryKey: ['places', variables.trip_id] });
-    },
-  });
-}
-
-/** 메모 편집 등 단일 장소 수정. */
-export function useUpdatePlace() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      id,
-      patch,
-    }: {
-      id: string;
-      tripId: string;
-      patch: Partial<Pick<SavedPlace, 'memo' | 'category'>>;
-    }) => {
-      const supabase = createSupabaseBrowserClient();
-      const { error } = await supabase.from('places').update(patch).eq('id', id);
-      if (error) throw error;
-    },
-    onSuccess: (_data, { id, tripId }) => {
-      qc.invalidateQueries({ queryKey: ['place', id] });
-      qc.invalidateQueries({ queryKey: ['places', tripId] });
     },
   });
 }

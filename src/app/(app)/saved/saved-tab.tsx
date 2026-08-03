@@ -74,7 +74,7 @@ export function SavedTab({ userId }: { userId: string }) {
     return c;
   }, [placesQ.data]);
 
-  async function onSaveConfirm(input: { category: PlaceCategory; memo: string }) {
+  async function onSaveConfirm(input: { category: PlaceCategory }) {
     if (!trip || !pickedDetails) return;
     setErrorMsg(null);
     try {
@@ -91,7 +91,6 @@ export function SavedTab({ userId }: { userId: string }) {
         photo_refs: pickedDetails.photoNames,
         opening_hours: pickedDetails.openingHours,
         category: input.category,
-        memo: input.memo || null,
         created_by: userId,
       });
       setPickedDetails(null);
@@ -183,7 +182,7 @@ export function SavedTab({ userId }: { userId: string }) {
                 key={p.id}
                 category={p.category}
                 title={p.name}
-                meta={p.memo ?? p.address ?? ''}
+                meta={p.address ?? ''}
                 members={comments?.members}
                 commentCount={comments?.count}
                 onClick={() => router.push(`/places/${p.id}`)}

@@ -22,10 +22,14 @@
 1. **홈**: 여행 커버(+D-day) → 가족 아바타 줄 → 다음 일정 미리보기 → 예약함 → 예산 요약.
    홈은 보는 화면이라 설정·편집 컨트롤을 얹지 않는다 — 여행 단위 설정은 커버의 톱니 → `/trip-settings`.
 2. **일정**: Day 칩 전환 → 시간순 타임라인. 장소 카드 사이에 구간 이동정보(수단 아이콘·소요시간·거리) 자동 표시
-3. **지도**: Day별 색상 마커 + 선택한 Day의 경로 폴리라인. Day 칩으로 필터
+3. **지도**: Day별 색상 마커 + 선택한 Day의 경로 폴리라인. Day 칩으로 필터.
+   구글이 그려 주는 POI 를 누르면 구글 기본 정보창 대신 우리 화면으로 이어진다 —
+   이미 저장한 곳이면 상세로, 아니면 저장 시트
 4. **저장**: Places 자동완성 검색 → 저장(맛집/카페/명소/기타 태그) → "일정에 넣기"(Day+시간 선택 바텀시트)
 
-- **장소 상세**: 사진·구글 평점·메모·"구글맵 길찾기" 딥링크·가족 코멘트(아바타+닉네임+시간)
+- **장소 상세**: 사진 → 기본 정보(평점·가격대·주소·오늘 영업시간·전화·홈페이지·"구글맵으로 이동")
+  → [자세히 보기](요일별 영업시간·편의정보·구글 리뷰·일정에 추가) → 가족 코멘트 → 먹을 것.
+  판단에 필요한 값은 접지 않고, 훑어보는 값만 접는다
 - **마이페이지**: 닉네임, 프로필 사진 업로드, 개인 색상(자동 배정, 변경 가능)
 - **여행 설정** (`/trip-settings`): 여행 인원. 마이페이지가 "나" 라면 여기는 "이 여행".
   환율은 예산 화면에서 바꾼다.
@@ -96,7 +100,7 @@
   - `member_count` = 실제 여행 인원. 앱 가입자 수(profiles 행 수)와 다를 수 있어 별도로 둔다(앱 미사용 가족·유아 동반 등). 예산 기능의 1인당 금액 계산 기준.
 - **bookings**: id, trip_id, type(enum: flight|rentcar|hotel|airbnb|tour), title, start_at, end_at, ref_no, link_url, voucher_path, amount(numeric, nullable), currency(text, 'AUD'|'KRW', default 'AUD'), amount_note, created_by
   - `amount` 이 null = 아직 예약 전. 예산 합계에서 "미정" 으로 빠진다. `amount_note` 는 "1인당"·"총액"·"보증금 별도" 같은 금액의 단서.
-- **places**: id, trip_id, google_place_id, name, lat, lng, address, rating, user_rating_count, photo_ref, photo_refs(jsonb), opening_hours(jsonb), current_opening_hours(jsonb), editorial_summary, phone, website_uri, price_level, amenities(jsonb), reviews(jsonb), details_synced_at, details_version(int), category(enum: food|cafe|sight|etc), memo, created_by
+- **places**: id, trip_id, google_place_id, name, lat, lng, address, rating, user_rating_count, photo_ref, photo_refs(jsonb), opening_hours(jsonb), current_opening_hours(jsonb), editorial_summary, phone, website_uri, price_level, amenities(jsonb), reviews(jsonb), details_synced_at, details_version(int), category(enum: food|cafe|sight|etc), memo(사용하지 않음 — 코멘트로 대체, 컬럼만 남김), created_by
   - `photo_refs` = 상세 화면 캐러셀용 사진 이름 배열, 최대 10장(`photo_ref` 는 그중 첫 장, 카드·마커가 계속 쓴다). `opening_hours` = `regularOpeningHours.weekdayDescriptions`(월요일 시작, 한국어), `current_opening_hours` = 공휴일 등 예외가 반영된 같은 형식. 표시할 때 current 를 우선한다.
   - `amenities` = 참인 항목만 담은 객체(`outdoorSeating`, `goodForChildren`, `allowsDogs`, `restroom`, `parking`, `freeParking`, `wheelchairAccessibleEntrance`, `reservable`, `serves*`). false 와 "정보 없음" 을 화면에서 똑같이 숨기므로 구분해 저장하지 않는다. `reviews` = 구글 리뷰 최대 5개(화면에는 3개).
   - **조회는 장소당 1회.** `details_version` 이 코드의 `DETAILS_VERSION` 보다 낮을 때만 상세 진입 시 Place Details 를 부른다. FieldMask 를 넓히면 상수를 올려 기존 장소를 한 번씩 재동기화한다. 검색→저장 시점의 Details 호출은 일부러 이 필드들을 요청하지 않는다 — 리뷰·편의정보는 요금 티어가 위(Enterprise + Atmosphere)라 상세를 열지 않는 장소까지 비싸게 조회할 이유가 없다.

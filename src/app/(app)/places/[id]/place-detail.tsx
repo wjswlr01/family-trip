@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import {
-  BookOpen,
   CalendarPlus,
   ChevronDown,
   ChevronLeft,
@@ -15,7 +14,6 @@ import {
   Navigation,
   Phone,
   Star,
-  type LucideIcon,
 } from 'lucide-react';
 import { CommentSection } from '@/components/comments/comment-section';
 import { AmenityChips } from '@/components/places/amenity-chips';
@@ -26,7 +24,7 @@ import { WishlistSection } from '@/components/places/wishlist-section';
 import { AddToItinerarySheet } from '@/components/places/add-to-itinerary-sheet';
 import { useCurrentTrip } from '@/lib/hooks/use-current-trip';
 import { useAddItineraryItem, useItinerary } from '@/lib/hooks/use-itinerary';
-import { usePlace, useSyncPlaceDetails, useUpdatePlace } from '@/lib/hooks/use-places';
+import { usePlace, useSyncPlaceDetails } from '@/lib/hooks/use-places';
 import { todayHours, todayWeekdayIndex } from '@/lib/places/hours';
 import type { OpeningHours } from '@/lib/places/api';
 import { destinationUrl } from '@/lib/routes/types';
@@ -50,19 +48,10 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
 
   const itineraryQ = useItinerary(place?.trip_id);
   const addItineraryItem = useAddItineraryItem();
-  const updatePlace = useUpdatePlace();
 
-  const [memo, setMemo] = useState('');
-  const [memoLoadedFor, setMemoLoadedFor] = useState<string | null>(null);
   const [scheduling, setScheduling] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  // 장소를 받아온 시점에 메모 초안을 한 번 채운다 (setState-during-render 패턴).
-  if (place && memoLoadedFor !== place.id) {
-    setMemoLoadedFor(place.id);
-    setMemo(place.memo ?? '');
-  }
 
   if (placeQ.isLoading) {
     return <Note>장소를 불러오는 중…</Note>;
@@ -91,23 +80,9 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
   const phone = place.phone ?? extras?.phone ?? null;
   const website = place.website_uri ?? extras?.websiteUri ?? null;
   const priceLabel = PRICE_LABEL[place.price_level ?? extras?.priceLevel ?? ''] ?? null;
-  const memoDirty = memo.trim() !== (place.memo ?? '');
   const Icon = CATEGORY_ICON[place.category];
   const eatery = place.category === 'food' || place.category === 'cafe';
-
-  async function onSaveMemo() {
-    if (!place) return;
-    setErrorMsg(null);
-    try {
-      await updatePlace.mutateAsync({
-        id: place.id,
-        tripId: place.trip_id,
-        patch: { memo: memo.trim() || null },
-      });
-    } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : '메모 저장 실패');
-    }
-  }
+  const today = hours ? todayHours(hours) : null;
 
   async function onSchedule(input: { day_no: number; time: string }) {
     if (!place) return;
@@ -149,19 +124,65 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
         coords={{ lat: place.lat, lng: place.lng }}
       />
 
-      {/* 기본 정보 — 어디이고 어떻게 가는지까지. 구글이 주는 나머지 수치는 "자세히 보기" 안으로. */}
+      {/*
+        기본 정보 — 여기서 판단이 끝나야 한다. 평점·가격대·전화·오늘 영업시간처럼
+        "갈까 말까" 를 정하는 값은 접지 않고, 요일별 전체·리뷰·편의정보만 접어 둔다.
+      */}
       <section className="flex flex-col gap-2 px-6 pt-4">
         <h2 className="text-title font-semibold text-text">{place.name}</h2>
-        <span className="inline-flex w-fit items-center gap-1 rounded-badge bg-hairline px-1.5 py-0.5 text-caption text-text">
-          <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
-          {CATEGORY_LABEL[place.category]}
-        </span>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="inline-flex w-fit items-center gap-1 rounded-badge bg-hairline px-1.5 py-0.5 text-caption text-text">
+            <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
+            {CATEGORY_LABEL[place.category]}
+          </span>
+          {place.rating !== null && (
+            <span className="inline-flex items-center gap-1 text-body-sm">
+              <Star className="h-4 w-4 text-accent" strokeWidth={1.5} />
+              <span className="font-semibold tabular text-text">{place.rating.toFixed(1)}</span>
+              {ratingCount !== null && (
+                <span className="tabular text-text-muted">
+                  ({ratingCount.toLocaleString('ko-KR')})
+                </span>
+              )}
+            </span>
+          )}
+          {priceLabel && (
+            <span className="inline-flex items-center gap-1 text-body-sm">
+              <Coins className="h-4 w-4 text-text-muted" strokeWidth={1.5} />
+              <span className="font-semibold text-text">{priceLabel}</span>
+            </span>
+          )}
+        </div>
         {summary && <p className="text-body-sm text-text-muted">{summary}</p>}
         {place.address && (
           <p className="flex gap-1.5 text-body-sm text-text-muted">
             <MapPin className="mt-0.5 h-4 w-4 flex-none" strokeWidth={1.5} />
             {place.address}
           </p>
+        )}
+        {today && (
+          <p className="flex items-center gap-1.5 text-body-sm text-text-muted">
+            <Clock className="h-4 w-4 flex-none" strokeWidth={1.5} />
+            <span
+              className={clsx(
+                'rounded-badge px-1.5 py-0.5 text-caption font-semibold',
+                today.closed
+                  ? 'bg-danger-subtle text-danger-strong'
+                  : 'bg-accent-subtle text-accent',
+              )}
+            >
+              {today.closed ? '오늘 휴무' : `오늘 ${today.text}`}
+            </span>
+          </p>
+        )}
+        {phone && (
+          <a
+            href={`tel:${phone.replace(/\s/g, '')}`}
+            className="inline-flex w-fit items-center gap-1.5 py-1 text-body-sm text-accent"
+          >
+            <Phone className="h-4 w-4 flex-none" strokeWidth={1.5} />
+            {phone}
+          </a>
         )}
         {website && (
           <a
@@ -174,6 +195,7 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
             <span className="truncate">홈페이지</span>
           </a>
         )}
+        {/* 메뉴도 이 링크로 본다 — 구글이 메뉴를 API 로 주지 않아 결국 같은 화면이다. */}
         <a
           href={destinationUrl({ lat: place.lat, lng: place.lng })}
           target="_blank"
@@ -183,38 +205,13 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
           <Navigation className="h-4 w-4" strokeWidth={1.5} />
           구글맵으로 이동
         </a>
-      </section>
 
-      {/* 가족 코멘트 — 이 앱의 핵심이라 구글이 주는 정보보다 앞에 둔다. */}
-      <div className="mt-6 border-t border-hairline pt-5">
-        <CommentSection placeId={place.id} tripId={place.trip_id} userId={userId} />
-      </div>
-
-      {eatery && (
-        <>
-          <WishlistSection placeId={place.id} userId={userId} />
-          {/* 구글이 메뉴를 API 로 주지 않아서, 메뉴는 구글맵 앱으로 넘겨서 본다. */}
-          <section className="px-6 pt-3">
-            <a
-              href={`https://www.google.com/maps/place/?q=place_id:${place.google_place_id}`}
-              target="_blank"
-              rel="noreferrer"
-              className="flex h-12 items-center justify-center gap-1.5 rounded-button border border-hairline bg-card text-body font-semibold text-text"
-            >
-              <BookOpen className="h-4 w-4" strokeWidth={1.5} />
-              구글맵에서 메뉴 보기
-            </a>
-          </section>
-        </>
-      )}
-
-      <section className="mt-6 border-t border-hairline px-6 pt-5">
         <button
           type="button"
           onClick={() => setDetailsOpen((v) => !v)}
           aria-expanded={detailsOpen}
           aria-controls="place-details"
-          className="flex h-12 w-full items-center justify-center gap-1.5 rounded-button border border-hairline bg-card text-body font-semibold text-text"
+          className="flex h-12 w-full items-center justify-center gap-1.5 rounded-button text-body font-semibold text-accent"
         >
           {detailsOpen ? '접기' : '자세히 보기'}
           <ChevronDown
@@ -227,61 +224,11 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
       {/* 접혀 있을 때도 DOM 에 남겨야 높이 애니메이션이 되므로, inert 로 초점·낭독에서 뺀다. */}
       <div id="place-details" className="collapsible" data-open={detailsOpen} inert={!detailsOpen}>
         <div>
-          {place.rating !== null && (
-            <DetailRow icon={Star} label="평점">
-              <span className="font-semibold tabular text-text">{place.rating.toFixed(1)}</span>
-              {ratingCount !== null && (
-                <span className="tabular text-text-muted">
-                  리뷰 {ratingCount.toLocaleString('ko-KR')}개
-                </span>
-              )}
-            </DetailRow>
-          )}
-
           {hours && <OpeningHoursBlock hours={hours} />}
 
           <AmenityChips amenities={place.amenities ?? extras?.amenities ?? null} />
 
-          {phone && (
-            <DetailRow icon={Phone} label="전화">
-              <a href={`tel:${phone.replace(/\s/g, '')}`} className="text-accent">
-                {phone}
-              </a>
-            </DetailRow>
-          )}
-
-          {priceLabel && (
-            <DetailRow icon={Coins} label="가격대">
-              <span className="font-semibold text-text">{priceLabel}</span>
-            </DetailRow>
-          )}
-
           <GoogleReviews reviews={place.reviews ?? extras?.reviews ?? null} />
-
-          <section className="flex flex-col gap-2 px-6 pt-5">
-            <label htmlFor="place-memo" className="text-label font-semibold text-text-muted">
-              메모
-            </label>
-            <textarea
-              id="place-memo"
-              value={memo}
-              onChange={(e) => setMemo(e.target.value)}
-              rows={3}
-              maxLength={500}
-              placeholder="가족이 같이 볼 메모를 남겨보세요"
-              className="w-full resize-none rounded-card border border-hairline bg-card p-3.5 text-body outline-none placeholder:text-text-muted focus:border-accent"
-            />
-            {memoDirty && (
-              <button
-                type="button"
-                onClick={onSaveMemo}
-                disabled={updatePlace.isPending}
-                className="h-11 rounded-button bg-accent text-body font-semibold text-white disabled:bg-accent-disabled"
-              >
-                {updatePlace.isPending ? '저장 중…' : '메모 저장'}
-              </button>
-            )}
-          </section>
 
           <section className="px-6 pt-5">
             <button
@@ -301,14 +248,21 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
               </p>
             )}
           </section>
-
-          {errorMsg && (
-            <p className="mx-6 mt-4 rounded-button bg-danger-subtle px-3 py-2 text-body-sm text-danger-strong">
-              {errorMsg}
-            </p>
-          )}
         </div>
       </div>
+
+      {/* 가족 코멘트 — 이 앱의 핵심이라 구글이 주는 정보보다 앞에 둔다. */}
+      <div className="mt-6 border-t border-hairline pt-5">
+        <CommentSection placeId={place.id} tripId={place.trip_id} userId={userId} />
+      </div>
+
+      {eatery && <WishlistSection placeId={place.id} userId={userId} />}
+
+      {errorMsg && (
+        <p className="mx-6 mt-4 rounded-button bg-danger-subtle px-3 py-2 text-body-sm text-danger-strong">
+          {errorMsg}
+        </p>
+      )}
 
       <AddToItinerarySheet
         open={scheduling}
@@ -322,46 +276,14 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
   );
 }
 
-/** "자세히 보기" 안의 한 줄 정보 (평점·전화·가격대). 라벨 폭을 맞춰 훑어보기 쉽게. */
-function DetailRow({
-  icon: Icon,
-  label,
-  children,
-}: {
-  icon: LucideIcon;
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="flex items-center gap-2 px-6 pt-5 text-body-sm">
-      <span className="flex w-20 flex-none items-center gap-1.5 text-label font-semibold text-text-muted">
-        <Icon className="h-4 w-4 flex-none" strokeWidth={1.5} />
-        {label}
-      </span>
-      <span className="flex min-w-0 flex-wrap items-center gap-x-2">{children}</span>
-    </section>
-  );
-}
-
-/** weekdayDescriptions 는 월요일부터. 오늘 요일만 굵게. */
+/** weekdayDescriptions 는 월요일부터. 오늘 요일만 굵게 — 오늘 한 줄은 위 기본 정보에 이미 있다. */
 function OpeningHoursBlock({ hours }: { hours: OpeningHours }) {
   const today = todayWeekdayIndex();
-  const now = todayHours(hours);
   return (
     <section className="flex flex-col gap-2 px-6 pt-5">
       <h3 className="flex items-center gap-1.5 text-label font-semibold text-text-muted">
         <Clock className="h-4 w-4" strokeWidth={1.5} />
-        영업시간
-        {now && (
-          <span
-            className={clsx(
-              'rounded-badge px-1.5 py-0.5 text-caption font-semibold',
-              now.closed ? 'bg-danger-subtle text-danger-strong' : 'bg-accent-subtle text-accent',
-            )}
-          >
-            {now.closed ? '오늘 휴무' : `오늘 ${now.text}`}
-          </span>
-        )}
+        요일별 영업시간
       </h3>
       <ul className="flex flex-col gap-1 rounded-card border border-hairline bg-card p-3.5">
         {hours.weekdayDescriptions.map((line, i) => (

@@ -83,10 +83,14 @@ export async function autocomplete(
     }));
 }
 
-/** Place Details — 세션 하나당 정확히 1회 호출. 이후 세션 종료. */
+/**
+ * Place Details — 검색으로 들어왔다면 세션 하나당 정확히 1회 호출하고 세션을 끝낸다.
+ * 지도 POI 를 눌러 들어온 경우처럼 자동완성 세션이 없으면 토큰을 붙이지 않는다 —
+ * 빈 세션 토큰을 붙이면 자동완성 0회짜리 세션으로 잡혀 과금 단위만 흐려진다.
+ */
 export async function placeDetails(
   placeId: string,
-  sessionToken: SessionToken,
+  sessionToken?: SessionToken,
   signal?: AbortSignal,
 ): Promise<PlaceDetails> {
   const key = requireGoogleMapsKey();
@@ -104,7 +108,9 @@ export async function placeDetails(
     'regularOpeningHours',
   ].join(',');
 
-  const url = `${DETAILS_URL(placeId)}?languageCode=${LANG}&regionCode=${REGION}&sessionToken=${encodeURIComponent(sessionToken)}`;
+  const url =
+    `${DETAILS_URL(placeId)}?languageCode=${LANG}&regionCode=${REGION}` +
+    (sessionToken ? `&sessionToken=${encodeURIComponent(sessionToken)}` : '');
 
   const res = await fetch(url, {
     method: 'GET',
