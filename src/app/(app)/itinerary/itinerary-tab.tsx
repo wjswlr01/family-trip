@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { DayChip } from '@/components/ui';
+import { ConfirmSheet, DayChip, useConfirmSheet } from '@/components/ui';
 import { TimelineRow } from '@/components/itinerary/timeline-row';
 import { TransitSegment } from '@/components/itinerary/transit-segment';
 import { ItineraryItemSheet } from '@/components/itinerary/item-sheet';
@@ -30,6 +30,7 @@ export function ItineraryTab() {
   const commentsQ = useCommentSummary(trip?.id);
   const updateItem = useUpdateItineraryItem();
   const deleteItem = useDeleteItineraryItem();
+  const { ask, confirmProps } = useConfirmSheet();
 
   const days = trip ? tripDays(trip) : [];
   const [dayNo, setDayNo] = useState(0);
@@ -86,7 +87,12 @@ export function ItineraryTab() {
 
   async function onConfirmDelete() {
     if (!editing || !trip) return;
-    if (!confirm(`"${editing.place.name}" 을(를) 일정에서 뺄까요?`)) return;
+    const ok = await ask({
+      title: '일정에서 뺄까요?',
+      description: editing.place.name,
+      confirmLabel: '일정에서 빼기',
+    });
+    if (!ok) return;
     setErrorMsg(null);
     try {
       await deleteItem.mutateAsync({ id: editing.id, trip_id: trip.id });
@@ -205,6 +211,9 @@ export function ItineraryTab() {
         onSubmit={onSubmitEdit}
         onDelete={onConfirmDelete}
       />
+
+      {/* 일정 편집 시트를 열어 둔 채 확인을 받으므로 그 위에 겹친다. */}
+      <ConfirmSheet {...confirmProps} stacked />
     </div>
   );
 }

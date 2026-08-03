@@ -17,6 +17,7 @@ import {
   type BudgetItem,
   type BudgetItemDraft,
 } from '@/lib/hooks/use-budget-items';
+import { ConfirmSheet, useConfirmSheet } from '@/components/ui';
 import { tripDays, useCurrentTrip, useUpdateTrip } from '@/lib/hooks/use-current-trip';
 import { formatAud, formatKrw, formatMoney } from '@/lib/money';
 
@@ -30,6 +31,7 @@ export function BudgetView({ userId }: { userId: string }) {
   const createItem = useCreateBudgetItem();
   const updateItem = useUpdateBudgetItem();
   const deleteItem = useDeleteBudgetItem();
+  const { ask, confirmProps } = useConfirmSheet();
 
   const [open, setOpen] = useState<BudgetCategory | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -102,7 +104,8 @@ export function BudgetView({ userId }: { userId: string }) {
 
   async function onDelete() {
     if (!trip || !editing) return;
-    if (!confirm(`"${editing.title}" 항목을 삭제할까요?`)) return;
+    const ok = await ask({ title: '이 항목을 삭제할까요?', description: editing.title });
+    if (!ok) return;
     setErrorMsg(null);
     setBusy(true);
     try {
@@ -313,6 +316,9 @@ export function BudgetView({ userId }: { userId: string }) {
             onSubmit={onSubmit}
             onDelete={onDelete}
           />
+
+          {/* 편집 시트를 열어 둔 채 확인을 받으므로 그 위에 겹친다. */}
+          <ConfirmSheet {...confirmProps} stacked />
         </>
       )}
     </div>

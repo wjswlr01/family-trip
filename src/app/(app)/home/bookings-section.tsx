@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import { BookingRow } from '@/components/ui';
+import { BookingRow, ConfirmSheet, useConfirmSheet } from '@/components/ui';
 import { BookingSheet } from '@/components/bookings/booking-sheet';
 import { useCurrentTrip } from '@/lib/hooks/use-current-trip';
 import { formatMoney } from '@/lib/money';
@@ -26,6 +26,7 @@ export function BookingsSection({ userId }: { userId: string }) {
   const createBooking = useCreateBooking();
   const updateBooking = useUpdateBooking();
   const deleteBooking = useDeleteBooking();
+  const { ask, confirmProps } = useConfirmSheet();
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<Booking | null>(null);
@@ -72,7 +73,8 @@ export function BookingsSection({ userId }: { userId: string }) {
 
   async function onDelete() {
     if (!trip || !editing) return;
-    if (!confirm(`"${editing.title}" 예약을 삭제할까요?`)) return;
+    const ok = await ask({ title: '이 예약을 삭제할까요?', description: editing.title });
+    if (!ok) return;
     setErrorMsg(null);
     setBusy(true);
     try {
@@ -162,6 +164,9 @@ export function BookingsSection({ userId }: { userId: string }) {
         onSubmit={onSubmit}
         onDelete={onDelete}
       />
+
+      {/* 예약 편집 시트를 열어 둔 채 확인을 받으므로 그 위에 겹친다. */}
+      <ConfirmSheet {...confirmProps} stacked />
     </section>
   );
 }

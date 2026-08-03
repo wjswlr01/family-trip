@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import { Trash2 } from 'lucide-react';
-import { PlaceCard } from '@/components/ui';
+import { ConfirmSheet, PlaceCard, useConfirmSheet } from '@/components/ui';
 import { PlacesSearchInput } from '@/components/places/search-input';
 import { SavePlaceSheet } from '@/components/places/save-place-sheet';
 import { AddToItinerarySheet } from '@/components/places/add-to-itinerary-sheet';
@@ -41,6 +41,7 @@ export function SavedTab({ userId }: { userId: string }) {
   const savePlace = useSavePlace();
   const deletePlace = useDeletePlace();
   const addItineraryItem = useAddItineraryItem();
+  const { ask, confirmProps } = useConfirmSheet();
 
   const [filter, setFilter] = useState<CategoryFilter>('all');
 
@@ -97,6 +98,17 @@ export function SavedTab({ userId }: { userId: string }) {
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : '저장 실패');
     }
+  }
+
+  async function onDeletePlace(p: SavedPlace) {
+    if (!trip) return;
+    const ok = await ask({
+      title: '저장 목록에서 뺄까요?',
+      description: p.name,
+      confirmLabel: '목록에서 빼기',
+    });
+    if (!ok) return;
+    deletePlace.mutate({ id: p.id, tripId: trip.id });
   }
 
   async function onSchedule(input: { day_no: number; time: string }) {
@@ -204,11 +216,7 @@ export function SavedTab({ userId }: { userId: string }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (confirm(`"${p.name}" 을(를) 저장 목록에서 뺄까요?`)) {
-                        deletePlace.mutate({ id: p.id, tripId: trip.id });
-                      }
-                    }}
+                    onClick={() => onDeletePlace(p)}
                     aria-label="저장에서 빼기"
                     className="grid h-11 w-11 flex-none place-items-center rounded-button border border-hairline text-text-muted"
                   >
@@ -244,6 +252,8 @@ export function SavedTab({ userId }: { userId: string }) {
         saving={addItineraryItem.isPending}
         onConfirm={onSchedule}
       />
+
+      <ConfirmSheet {...confirmProps} />
     </div>
   );
 }

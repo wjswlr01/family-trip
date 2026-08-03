@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import clsx from 'clsx';
 import { SendHorizontal, Trash2 } from 'lucide-react';
-import { Avatar } from '@/components/ui';
+import { Avatar, ConfirmSheet, useConfirmSheet } from '@/components/ui';
 import { relativeTime } from '@/lib/relative-time';
 import {
   useAddComment,
@@ -31,6 +31,7 @@ export function CommentSection({ placeId, tripId, userId }: Props) {
   const profileQ = useMyProfile(userId);
   const addComment = useAddComment();
   const deleteComment = useDeleteComment();
+  const { ask, confirmProps } = useConfirmSheet();
 
   const [draft, setDraft] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -53,7 +54,11 @@ export function CommentSection({ placeId, tripId, userId }: Props) {
   }
 
   async function onDelete(c: Comment) {
-    if (!confirm('코멘트를 삭제할까요?')) return;
+    const ok = await ask({
+      title: '코멘트를 삭제할까요?',
+      description: c.body.length > 40 ? `${c.body.slice(0, 40)}…` : c.body,
+    });
+    if (!ok) return;
     setErrorMsg(null);
     try {
       await deleteComment.mutateAsync({ id: c.id, place_id: placeId, trip_id: tripId });
@@ -120,6 +125,8 @@ export function CommentSection({ placeId, tripId, userId }: Props) {
           <SendHorizontal className="h-5 w-5" strokeWidth={1.5} />
         </button>
       </form>
+
+      <ConfirmSheet {...confirmProps} />
     </section>
   );
 }

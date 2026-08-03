@@ -59,6 +59,22 @@ npm run build
 
 변경이 필요하다고 판단되면 브랜치를 나누고 사용자에게 먼저 알린다.
 
+## 🚫 브라우저 기본 다이얼로그 금지 — `confirm` / `alert` / `prompt`
+
+`window.confirm`, `window.alert`, `window.prompt` 를 **쓰지 않는다.**
+
+이유: iOS 사파리는 이 다이얼로그들을 무시하거나 막는 경우가 있다. 그러면 확인
+단계에서 흐름이 그대로 멈춰 **삭제가 아예 되지 않는다.** 데스크톱에서는 정상
+동작하므로 개발 중에는 눈치채지 못한다 (실제로 이 버그를 겪었다).
+
+대신:
+- **확인이 필요한 동작** — `@/components/ui` 의 `ConfirmSheet` + `useConfirmSheet`.
+  `if (!(await ask({ title, description }))) return;` 형태로 `confirm` 자리에 그대로
+  들어간다. 되돌릴 수 없는 동작이므로 확인 버튼은 danger 색이다.
+  편집 시트를 열어 둔 채 확인을 받을 때는 `<ConfirmSheet {...confirmProps} stacked />`.
+- **알림만 필요한 동작** — 화면 안에 `bg-danger-subtle` / `text-danger-strong`
+  메시지 카드로 띄운다 (기존 `errorMsg` 패턴). 새 다이얼로그를 만들지 않는다.
+
 ---
 
 관련 문서:

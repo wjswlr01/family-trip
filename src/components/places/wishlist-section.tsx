@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Check, Plus, Trash2, UtensilsCrossed } from 'lucide-react';
-import { Avatar } from '@/components/ui';
+import { Avatar, ConfirmSheet, useConfirmSheet } from '@/components/ui';
 import {
   useAddWishlistItem,
   useDeleteWishlistItem,
@@ -25,6 +25,7 @@ export function WishlistSection({ placeId, userId }: Props) {
   const addItem = useAddWishlistItem();
   const toggleItem = useToggleWishlistItem();
   const deleteItem = useDeleteWishlistItem();
+  const { ask, confirmProps } = useConfirmSheet();
 
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState('');
@@ -63,7 +64,8 @@ export function WishlistSection({ placeId, userId }: Props) {
   }
 
   async function onDelete(item: WishlistItem) {
-    if (!confirm(`"${item.text}" 를 지울까요?`)) return;
+    const ok = await ask({ title: '먹을 것을 지울까요?', description: item.text });
+    if (!ok) return;
     setErrorMsg(null);
     try {
       await deleteItem.mutateAsync({ id: item.id, place_id: placeId });
@@ -136,6 +138,8 @@ export function WishlistSection({ placeId, userId }: Props) {
           <Plus className="h-5 w-5" strokeWidth={1.5} />
         </button>
       </form>
+
+      <ConfirmSheet {...confirmProps} />
     </section>
   );
 }

@@ -18,6 +18,7 @@ import {
   Star,
   X,
 } from 'lucide-react';
+import { ConfirmSheet, useConfirmSheet } from '@/components/ui';
 import { AddPhraseSheet } from '@/components/translate/add-phrase-sheet';
 import { BigView } from '@/components/translate/big-view';
 import { LinePopup } from '@/components/translate/line-popup';
@@ -60,6 +61,7 @@ export function TranslateView({ userId }: { userId: string }) {
   const addPhrase = useAddPhrase();
   const hidePhrase = useHidePhrase();
   const deletePhrase = useDeletePhrase();
+  const { ask, confirmProps } = useConfirmSheet();
 
   const fileRef = useRef<HTMLInputElement>(null);
   // 글 번역은 우리가 하고 싶은 말(한→영), 사진 번역은 남이 써 둔 글(영→한)이 기본이다.
@@ -234,7 +236,12 @@ export function TranslateView({ userId }: { userId: string }) {
 
   async function onRemovePhrase(p: Phrase) {
     if (!trip) return;
-    if (!confirm(`"${p.source_text}" 를 목록에서 뺄까요?`)) return;
+    const ok = await ask({
+      title: '목록에서 뺄까요?',
+      description: p.source_text,
+      confirmLabel: '목록에서 빼기',
+    });
+    if (!ok) return;
     try {
       // 기본 문장은 지워도 마이그레이션이 다시 심는다 — 숨김으로 처리.
       if (p.is_default) await hidePhrase.mutateAsync({ id: p.id, trip_id: trip.id });
@@ -544,6 +551,8 @@ export function TranslateView({ userId }: { userId: string }) {
           onClose={() => setActiveLine(null)}
         />
       )}
+
+      <ConfirmSheet {...confirmProps} />
 
       {big !== null && <BigView text={big} onClose={() => setBig(null)} />}
     </div>

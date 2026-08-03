@@ -6,4 +6,5 @@ export { DayChip } from './day-chip';
 export { PlaceCard, type PlaceCategory } from './place-card';
 export { BookingRow, BOOKING_TYPE_META, type BookingType } from './booking-row';
 export { BottomSheet } from './bottom-sheet';
+export { ConfirmSheet, useConfirmSheet, type ConfirmRequest } from './confirm-sheet';
 export { Field, TextInput, CurrencyToggle } from './form';
