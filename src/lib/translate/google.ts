@@ -1,4 +1,5 @@
 import 'server-only';
+import type { Box } from './types';
 
 /** 부모님이 손으로 넣는 문장이라 이 정도면 충분하다. 오타로 붙여넣은 장문을 막는 용도. */
 export const MAX_TEXT_LENGTH = 2000;
@@ -21,42 +22,73 @@ export function keyOrNull(read: () => string): string | null {
   }
 }
 
+/** v2 가 한 요청에 받아 주는 q 개수. 이보다 많은 줄은 나눠 보낸다. */
+const MAX_SEGMENTS = 128;
+
+/**
+ * 여러 문장을 한 번에 번역한다. 메뉴판 한 장이 수십 줄이 되므로 줄마다 호출하면
+ * 지연도 비용도 줄 수에 비례해 커진다. 순서는 요청한 순서 그대로 돌아온다.
+ */
+export async function translateBatch(
+  texts: string[],
+  from: string,
+  to: string,
+  apiKey: string,
+): Promise<{ texts: string[] } | Failure> {
+  const out: string[] = [];
+
+  for (let i = 0; i < texts.length; i += MAX_SEGMENTS) {
+    const chunk = texts.slice(i, i + MAX_SEGMENTS);
+    let res: Response;
+    try {
+      res = await fetch(`${TRANSLATE_URL}?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ q: chunk, source: from, target: to, format: 'text' }),
+      });
+    } catch {
+      return { error: '번역 서버에 연결하지 못했습니다', status: 502 };
+    }
+
+    if (!res.ok) {
+      // 키·쿼터 정보가 섞일 수 있어 상세는 서버 로그에만 남긴다.
+      console.error('[translate] v2 failed', res.status, await res.text());
+      return { error: '번역하지 못했습니다', status: 502 };
+    }
+
+    const json = (await res.json()) as {
+      data?: { translations?: { translatedText?: string }[] };
+    };
+    const got = json.data?.translations;
+    if (!got || got.length !== chunk.length) {
+      return { error: '번역하지 못했습니다', status: 502 };
+    }
+    for (const t of got) out.push(decodeEntities(t.translatedText ?? ''));
+  }
+
+  return { texts: out };
+}
+
 export async function translateText(
   text: string,
   from: string,
   to: string,
   apiKey: string,
 ): Promise<{ text: string } | Failure> {
-  let res: Response;
-  try {
-    res = await fetch(`${TRANSLATE_URL}?key=${encodeURIComponent(apiKey)}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ q: text, source: from, target: to, format: 'text' }),
-    });
-  } catch {
-    return { error: '번역 서버에 연결하지 못했습니다', status: 502 };
-  }
-
-  if (!res.ok) {
-    // 키·쿼터 정보가 섞일 수 있어 상세는 서버 로그에만 남긴다.
-    console.error('[translate] v2 failed', res.status, await res.text());
-    return { error: '번역하지 못했습니다', status: 502 };
-  }
-
-  const json = (await res.json()) as {
-    data?: { translations?: { translatedText?: string }[] };
-  };
-  const out = json.data?.translations?.[0]?.translatedText;
-  if (!out) return { error: '번역하지 못했습니다', status: 502 };
-  return { text: decodeEntities(out) };
+  const out = await translateBatch([text], from, to, apiKey);
+  if ('error' in out) return out;
+  if (!out.texts[0]) return { error: '번역하지 못했습니다', status: 502 };
+  return { text: out.texts[0] };
 }
 
-/** 사진에서 글자를 뽑는다. 찾지 못하면 빈 문자열. */
+/** 한 낱말과 그 낱말이 사진에서 차지한 자리 (이미지 픽셀). */
+export type Word = { text: string; box: Box };
+
+/** 사진에서 글자를 뽑는다. 찾지 못하면 빈 문자열 + 빈 목록. */
 export async function detectText(
   base64Image: string,
   apiKey: string,
-): Promise<{ text: string } | Failure> {
+): Promise<{ text: string; words: Word[] } | Failure> {
   let res: Response;
   try {
     res = await fetch(`${VISION_URL}?key=${encodeURIComponent(apiKey)}`, {
@@ -85,6 +117,10 @@ export async function detectText(
   const json = (await res.json()) as {
     responses?: {
       fullTextAnnotation?: { text?: string };
+      textAnnotations?: {
+        description?: string;
+        boundingPoly?: { vertices?: { x?: number; y?: number }[] };
+      }[];
       error?: { message?: string };
     }[];
   };
@@ -93,7 +129,30 @@ export async function detectText(
     console.error('[translate] vision response error', first.error.message);
     return { error: '사진을 읽지 못했습니다', status: 502 };
   }
-  return { text: (first?.fullTextAnnotation?.text ?? '').trim() };
+
+  // textAnnotations[0] 은 전체 텍스트를 한 덩어리로 되풀이한 것이라 낱말이 아니다.
+  const words: Word[] = [];
+  for (const a of (first?.textAnnotations ?? []).slice(1)) {
+    const text = (a.description ?? '').trim();
+    const box = toBox(a.boundingPoly?.vertices ?? []);
+    if (text && box) words.push({ text, box });
+  }
+
+  return { text: (first?.fullTextAnnotation?.text ?? '').trim(), words };
+}
+
+/** 네 점으로 오는 다각형을 축에 맞춘 사각형으로 눌러 준다. 기운 글씨도 자리는 잡힌다. */
+function toBox(vertices: { x?: number; y?: number }[]): Box | null {
+  if (vertices.length === 0) return null;
+  // 좌표가 0 일 때 Vision 은 x·y 를 아예 빼고 보낸다.
+  const xs = vertices.map((v) => v.x ?? 0);
+  const ys = vertices.map((v) => v.y ?? 0);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  const w = Math.max(...xs) - x;
+  const h = Math.max(...ys) - y;
+  if (w <= 0 || h <= 0) return null;
+  return { x, y, w, h };
 }
 
 /** format:'text' 로 보내도 따옴표류가 &#39; 로 돌아오는 경우가 있다. */

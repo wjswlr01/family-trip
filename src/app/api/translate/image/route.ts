@@ -2,7 +2,8 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import { requireGoogleTranslateKey, requireGoogleVisionKey } from '@/lib/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { detectText, keyOrNull, translateText, MAX_TEXT_LENGTH } from '@/lib/translate/google';
+import { detectText, keyOrNull, translateBatch, MAX_TEXT_LENGTH } from '@/lib/translate/google';
+import { groupIntoLines, type Line } from '@/lib/translate/lines';
 import { LANG, type Direction } from '@/lib/translate/types';
 
 export const runtime = 'nodejs';
@@ -62,6 +63,13 @@ async function handle(req: Request) {
     return NextResponse.json({ error: 'invalid direction' }, { status: 400 });
   }
 
+  // 좌표를 퍼센트로 바꾸는 기준. 클라이언트가 줄여서 보낸 그 사진의 픽셀 크기다.
+  const width = Number(form.get('width'));
+  const height = Number(form.get('height'));
+  if (!(width > 0) || !(height > 0)) {
+    return NextResponse.json({ error: 'invalid image size' }, { status: 400 });
+  }
+
   const visionKey = keyOrNull(requireGoogleVisionKey);
   const translateKey = keyOrNull(requireGoogleTranslateKey);
   if (!visionKey || !translateKey) {
@@ -86,12 +94,48 @@ async function handle(req: Request) {
     return NextResponse.json({ error: '글자를 찾지 못했어요' }, { status: 422 });
   }
 
-  const source = detected.text.slice(0, MAX_TEXT_LENGTH);
   const { from, to } = LANG[direction as Direction];
-  const out = await translateText(source, from, to, translateKey);
+
+  // 줄 단위로 합쳐서 한 번에 번역한다. 낱말마다 부르면 뜻도 깨지고 호출 수도 늘어난다.
+  const lines = capTotalLength(groupIntoLines(detected.words));
+  if (lines.length === 0) {
+    return NextResponse.json({ error: '글자를 찾지 못했어요' }, { status: 422 });
+  }
+
+  const out = await translateBatch(
+    lines.map((l) => l.text),
+    from,
+    to,
+    translateKey,
+  );
   if ('error' in out) {
     return NextResponse.json({ error: out.error }, { status: out.status });
   }
 
-  return NextResponse.json({ source, translated: out.text });
+  return NextResponse.json({
+    source: lines.map((l) => l.text).join('\n'),
+    translated: out.texts.join('\n'),
+    lines: lines.map((l, i) => ({
+      source: l.text,
+      translated: out.texts[i] ?? '',
+      box: {
+        x: (l.box.x / width) * 100,
+        y: (l.box.y / height) * 100,
+        w: (l.box.w / width) * 100,
+        h: (l.box.h / height) * 100,
+      },
+    })),
+  });
+}
+
+/** 글자가 빼곡한 사진 한 장으로 번역 분량이 무한히 늘어나지 않게 위에서부터 끊는다. */
+function capTotalLength(lines: Line[]): Line[] {
+  const out: Line[] = [];
+  let total = 0;
+  for (const line of lines) {
+    if (total + line.text.length > MAX_TEXT_LENGTH) break;
+    total += line.text.length;
+    out.push(line);
+  }
+  return out;
 }

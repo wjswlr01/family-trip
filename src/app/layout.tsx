@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
+  // maximumScale 을 두지 않는다 — 사진 번역의 작은 글씨를 핀치 줌으로 키워 봐야 한다.
   themeColor: '#F7F7F7',
 };
 

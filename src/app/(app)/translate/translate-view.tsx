@@ -2,10 +2,12 @@
 
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import clsx from 'clsx';
 import {
   ArrowLeftRight,
   Camera,
   Check,
+  ChevronDown,
   ChevronLeft,
   Copy,
   ExternalLink,
@@ -23,9 +25,16 @@ import {
   usePhrases,
   type Phrase,
 } from '@/lib/hooks/use-phrases';
+import { PhotoOverlay } from '@/components/translate/photo-overlay';
 import { useCurrentTrip } from '@/lib/hooks/use-current-trip';
-import { readJson, shrinkImage } from '@/lib/translate/client';
-import { googleTranslateUrl, type Direction, type TranslateResult } from '@/lib/translate/types';
+import { prepareImage, readJson } from '@/lib/translate/client';
+import {
+  googleTranslateUrl,
+  type Direction,
+  type ImageTranslateResult,
+  type TranslateResult,
+  type TranslatedLine,
+} from '@/lib/translate/types';
 
 const DIRECTION_LABEL: Record<Direction, string> = {
   'ko-en': '한국어 → English',
@@ -48,6 +57,9 @@ export function TranslateView({ userId }: { userId: string }) {
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [lines, setLines] = useState<TranslatedLine[]>([]);
+  const [hiddenCount, setHiddenCount] = useState(0);
+  const [textOpen, setTextOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [big, setBig] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -65,6 +77,7 @@ export function TranslateView({ userId }: { userId: string }) {
     setErrorMsg(null);
     setFallbackText(q);
     clearPhoto();
+    setLines([]);
     try {
       const res = await fetch('/api/translate', {
         method: 'POST',
@@ -85,14 +98,23 @@ export function TranslateView({ userId }: { userId: string }) {
     setErrorMsg(null);
     setFallbackText('');
     clearPhoto();
-    setPhotoUrl(URL.createObjectURL(file));
+    setLines([]);
+    setHiddenCount(0);
+    setTextOpen(false);
     try {
+      // 화면에 띄우는 것도 보내는 것과 같은 파일이어야 오버레이 좌표가 맞는다.
+      const prepared = await prepareImage(file);
+      setPhotoUrl(URL.createObjectURL(prepared.file));
+
       const form = new FormData();
-      form.append('image', await shrinkImage(file));
+      form.append('image', prepared.file);
       form.append('direction', direction);
+      form.append('width', String(prepared.width));
+      form.append('height', String(prepared.height));
       const res = await fetch('/api/translate/image', { method: 'POST', body: form });
-      const json = await readJson<TranslateResult>(res, '사진을 번역하지 못했습니다');
-      setResult(json);
+      const json = await readJson<ImageTranslateResult>(res, '사진을 번역하지 못했습니다');
+      setResult({ source: json.source, translated: json.translated });
+      setLines(json.lines ?? []);
       setFallbackText(json.source ?? '');
     } catch (e) {
       setResult(null);
@@ -245,18 +267,25 @@ export function TranslateView({ userId }: { userId: string }) {
         </div>
       )}
 
-      {/* 사진 → 원문 → 번역문 순서로 쌓는다. 사진 위에 글자를 덮지 않는다. */}
+      {/* 사진은 원문 자리에 번역문을 덮어서 보여 준다. 글로 나열하면 어느 줄인지 알 수 없다. */}
       {(result || photoUrl) && (
         <section className="mx-5 mt-3 overflow-hidden rounded-card border border-hairline bg-card">
-          {photoUrl && (
-            // 원본 사진을 그대로 띄우는 blob URL — next/image 로 최적화할 대상이 아니다.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={photoUrl} alt="번역한 사진" className="max-h-56 w-full object-cover" />
-          )}
+          {photoUrl &&
+            (lines.length > 0 ? (
+              <PhotoOverlay src={photoUrl} lines={lines} onHiddenCount={setHiddenCount} />
+            ) : (
+              // 글자를 못 찾았을 때도 무엇을 찍었는지는 보여 준다.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={photoUrl} alt="번역한 사진" className="block w-full" />
+            ))}
           {result && (
             <div className="flex flex-col gap-2 p-4">
-              <p className="whitespace-pre-wrap t-sm text-text-muted">{result.source}</p>
-              <p className="t-result whitespace-pre-wrap text-text">{result.translated}</p>
+              {lines.length === 0 && (
+                <>
+                  <p className="whitespace-pre-wrap t-sm text-text-muted">{result.source}</p>
+                  <p className="t-result whitespace-pre-wrap text-text">{result.translated}</p>
+                </>
+              )}
               <div className="mt-1 flex gap-2">
                 <button
                   type="button"
@@ -278,6 +307,50 @@ export function TranslateView({ userId }: { userId: string }) {
                   <Maximize2 className="h-5 w-5" strokeWidth={2} />
                   크게 보기
                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* 오버레이가 겹치거나 작아서 빠진 줄이 있을 수 있으니 목록도 남긴다. */}
+          {lines.length > 0 && (
+            <div className="border-t border-hairline">
+              <button
+                type="button"
+                onClick={() => setTextOpen((v) => !v)}
+                aria-expanded={textOpen}
+                aria-controls="photo-text"
+                className="t-tap flex w-full items-center justify-center gap-1.5 t-md font-semibold text-text"
+              >
+                {textOpen ? '접기' : '전체 텍스트 보기'}
+                {hiddenCount > 0 && !textOpen && (
+                  <span className="t-xs font-normal text-text-muted">
+                    작은 글씨 {hiddenCount}줄 포함
+                  </span>
+                )}
+                <ChevronDown
+                  className={clsx('h-5 w-5 transition-transform duration-200', textOpen && 'rotate-180')}
+                  strokeWidth={1.5}
+                />
+              </button>
+
+              {/* 접혀 있어도 DOM 에 남아야 높이 애니메이션이 되므로 inert 로 초점에서만 뺀다. */}
+              <div id="photo-text" className="collapsible" data-open={textOpen} inert={!textOpen}>
+                <div>
+                  <ul className="flex flex-col gap-3 px-4 pb-4">
+                    {lines.map((line, i) => (
+                      <li key={i} className="flex flex-col">
+                        <span className="t-xs text-text-muted">{line.source}</span>
+                        <button
+                          type="button"
+                          onClick={() => setBig(line.translated)}
+                          className="text-left t-lg font-semibold text-text"
+                        >
+                          {line.translated}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               </div>
             </div>
           )}

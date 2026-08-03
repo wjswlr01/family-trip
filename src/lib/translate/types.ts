@@ -6,6 +6,18 @@ export type TranslateResult = {
   translated: string;
 };
 
+/** 사각형. 서버에서는 이미지 픽셀, 응답에서는 이미지 크기에 대한 퍼센트(0~100). */
+export type Box = { x: number; y: number; w: number; h: number };
+
+export type TranslatedLine = {
+  source: string;
+  translated: string;
+  /** 원문이 있던 자리 — 퍼센트라서 화면에 어떤 크기로 그려도 그대로 맞는다. */
+  box: Box;
+};
+
+export type ImageTranslateResult = TranslateResult & { lines: TranslatedLine[] };
+
 export const LANG: Record<Direction, { from: string; to: string }> = {
   'ko-en': { from: 'ko', to: 'en' },
   'en-ko': { from: 'en', to: 'ko' },
