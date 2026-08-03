@@ -24,6 +24,7 @@ import {
   type Phrase,
 } from '@/lib/hooks/use-phrases';
 import { useCurrentTrip } from '@/lib/hooks/use-current-trip';
+import { readJson, shrinkImage } from '@/lib/translate/client';
 import { googleTranslateUrl, type Direction, type TranslateResult } from '@/lib/translate/types';
 
 const DIRECTION_LABEL: Record<Direction, string> = {
@@ -70,9 +71,7 @@ export function TranslateView({ userId }: { userId: string }) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text: q, direction }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error ?? '번역하지 못했습니다');
-      setResult(json as TranslateResult);
+      setResult(await readJson<TranslateResult>(res, '번역하지 못했습니다'));
     } catch (e) {
       setResult(null);
       setErrorMsg(e instanceof Error ? e.message : '번역하지 못했습니다');
@@ -87,14 +86,13 @@ export function TranslateView({ userId }: { userId: string }) {
     setFallbackText('');
     clearPhoto();
     setPhotoUrl(URL.createObjectURL(file));
-    const form = new FormData();
-    form.append('image', file);
-    form.append('direction', direction);
     try {
+      const form = new FormData();
+      form.append('image', await shrinkImage(file));
+      form.append('direction', direction);
       const res = await fetch('/api/translate/image', { method: 'POST', body: form });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.error ?? '사진을 번역하지 못했습니다');
-      setResult(json as TranslateResult);
+      const json = await readJson<TranslateResult>(res, '사진을 번역하지 못했습니다');
+      setResult(json);
       setFallbackText(json.source ?? '');
     } catch (e) {
       setResult(null);
@@ -134,9 +132,7 @@ export function TranslateView({ userId }: { userId: string }) {
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ text: source, direction: 'ko-en' }),
         });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json?.error ?? '번역하지 못했습니다');
-        en = json.translated as string;
+        en = (await readJson<TranslateResult>(res, '번역하지 못했습니다')).translated;
       }
       await addPhrase.mutateAsync({
         trip_id: trip.id,

@@ -8,6 +8,19 @@ const VISION_URL = 'https://vision.googleapis.com/v1/images:annotate';
 
 type Failure = { error: string; status: number };
 
+/**
+ * env 의 require*Key 는 값이 없으면 throw 한다. 라우트에서 그대로 터지면 본문 없는
+ * 500 이 나가고, 클라이언트의 res.json() 이 "Unexpected end of JSON input" 으로 죽어
+ * 사용자는 아무 설명도 못 받는다. 키 유무는 예외가 아니라 값으로 다룬다.
+ */
+export function keyOrNull(read: () => string): string | null {
+  try {
+    return read();
+  } catch {
+    return null;
+  }
+}
+
 export async function translateText(
   text: string,
   from: string,

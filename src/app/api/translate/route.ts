@@ -2,7 +2,7 @@ import 'server-only';
 import { NextResponse } from 'next/server';
 import { requireGoogleTranslateKey } from '@/lib/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { translateText, MAX_TEXT_LENGTH } from '@/lib/translate/google';
+import { keyOrNull, translateText, MAX_TEXT_LENGTH } from '@/lib/translate/google';
 import { LANG, type Direction } from '@/lib/translate/types';
 
 export const runtime = 'nodejs';
@@ -12,8 +12,20 @@ export const runtime = 'nodejs';
  *   POST /api/translate  { text: string, direction: 'ko-en' | 'en-ko' }
  *
  * GOOGLE_TRANSLATE_API_KEY 는 오직 서버 라우트에서만 쓴다 (SPEC §8).
+ *
+ * 어떤 경로로 끝나도 JSON 본문을 돌려준다. 본문 없는 500 이 나가면 클라이언트의
+ * 파싱이 먼저 죽어서 사용자는 원인을 알 수 없는 에러만 보게 된다.
  */
 export async function POST(req: Request) {
+  try {
+    return await handle(req);
+  } catch (err) {
+    console.error('[translate] unhandled', err);
+    return NextResponse.json({ error: '번역하지 못했습니다' }, { status: 500 });
+  }
+}
+
+async function handle(req: Request) {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -42,8 +54,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'invalid direction' }, { status: 400 });
   }
 
+  const apiKey = keyOrNull(requireGoogleTranslateKey);
+  if (!apiKey) {
+    console.error('[translate] GOOGLE_TRANSLATE_API_KEY 없음 — .env.local 확인');
+    return NextResponse.json({ error: '번역 기능이 아직 준비되지 않았어요' }, { status: 503 });
+  }
+
   const { from, to } = LANG[direction as Direction];
-  const out = await translateText(text, from, to, requireGoogleTranslateKey());
+  const out = await translateText(text, from, to, apiKey);
   if ('error' in out) {
     return NextResponse.json({ error: out.error }, { status: out.status });
   }
