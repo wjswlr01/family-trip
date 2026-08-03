@@ -143,9 +143,11 @@ Phase 5 홈 탭 조립 단계에서 이 trip 이 존재한다고 가정한다.
 | `GOOGLE_ROUTES_API_KEY` | Google Cloud Console → APIs & Services → **Credentials** (서버용 키) | Phase 4 사용 시 |
 | `GOOGLE_TRANSLATE_API_KEY` | Google Cloud Console → Credentials + Translation API 활성화 | Phase 7 사용 시 |
 | `GOOGLE_VISION_API_KEY` | Google Cloud Console → Credentials + Vision API 활성화 | Phase 7 사용 시 |
+| `ANTHROPIC_API_KEY` | [Anthropic Console](https://console.anthropic.com/) → API Keys | 사진 요약 사용 시 |
 
-Google 키 4개는 없어도 앱은 뜹니다. 해당 기능(Places/Routes/Translate/Vision) 을 실행하는 순간
-`[env] '<KEY_NAME>' 가 설정되지 않았습니다.` 에러가 발생합니다.
+Google 키 4개와 `ANTHROPIC_API_KEY` 는 없어도 앱은 뜹니다. 해당 기능(Places/Routes/Translate/
+Vision) 을 실행하는 순간 `[env] '<KEY_NAME>' 가 설정되지 않았습니다.` 에러가 발생합니다.
+사진 요약만은 키가 없으면 에러 대신 요약 카드가 그냥 나오지 않습니다 (줄별 번역은 그대로 동작).
 
 ### 파일을 만드는 명령
 ```bash

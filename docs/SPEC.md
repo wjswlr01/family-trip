@@ -126,6 +126,7 @@
 | `GOOGLE_ROUTES_API_KEY` | **서버 전용** | Routes API |
 | `GOOGLE_TRANSLATE_API_KEY` | **서버 전용** | Translation API (Phase 7) |
 | `GOOGLE_VISION_API_KEY` | **서버 전용** | Vision API TEXT_DETECTION (Phase 7) |
+| `ANTHROPIC_API_KEY` | **서버 전용** | 사진 번역 결과 LLM 요약 (Phase 7) |
 | `INVITE_CODE` | **서버 전용** | 가입 초대 코드 |
 
 **"서버 전용" 항목에 `NEXT_PUBLIC_` 접두사 절대 금지.**
@@ -239,3 +240,25 @@ create table public.phrases (
   네트워크가 죽으면 그걸로 그린다 (`usePhrases` 의 `initialData` + queryFn catch).
 - 번역 실패 시 `구글 번역 앱으로 열기` 버튼을 함께 띄운다 (`googleTranslateUrl`).
 - 사진에서 글자를 못 찾으면 422 `글자를 찾지 못했어요` — 같은 버튼으로 재시도·폴백.
+
+### 8.9 사진 요약 (LLM)
+줄별 번역만으로는 메뉴판의 **잔글씨**(카드 결제 수수료 1.05%, 일요일 서비스 차지 10%,
+공휴일 할증 15% 같은 것)가 목록 아래에 묻힌다. 정작 돈이 걸린 내용이라 따로 뽑아 알린다.
+
+- 라우트: `POST /api/translate/summarize` — 입력은 **텍스트만** (`source` + 줄별 번역).
+  **사진은 보내지 않는다** — OCR 이 이미 글자를 다 뽑았고, 이미지를 붙이면 비용·지연이 커진다.
+- 모델: Claude Haiku 4.5 (`claude-haiku-4-5-20251001`). 별칭이 아니라 날짜가 붙은 스냅샷
+  ID 를 쓴다 — 별칭은 새 스냅샷이 나오면 가리키는 대상이 바뀐다.
+- provider 는 `src/lib/llm/types.ts` 의 `LlmProvider` 인터페이스 뒤에 둔다. 프롬프트·파싱
+  (`src/lib/translate/summarize.ts`)은 provider 를 모르므로 나중에 갈아 끼울 수 있다.
+- 응답: `{ kind: 'menu'|'sign'|'notice'|'other', summary, categories[{name,items[]}],
+  cautions[], recommendations[] }`. 모델이 형식을 어길 수 있으므로 서버에서 한 번 걸러
+  담는다(문자열 아닌 항목·빈 항목 제거, 개수 상한).
+- 프롬프트 원칙: 한국어로 답한다 / **원문에 없는 내용은 만들지 않는다**(확실하지 않으면 비운다)
+  / `cautions` 에 결제 수수료·서비스 차지·공휴일 할증·알레르기·최소 주문·예약 규정을 빠짐없이
+  담는다(이 기능의 핵심) / `recommendations` 는 부모님 포함 6인 가족 기준으로 짧게.
+- 호출 시점: 사진 번역이 끝나면 **자동 1회**. 버튼 없음. 결과를 상태에 담아 같은 사진에
+  다시 부르지 않는다. 새 사진을 찍으면 앞 요약 요청은 `AbortController` 로 끊는다.
+- UI: 사진 바로 아래, 줄 목록 위. **접지 않는다** — 접으면 못 보고 지나간다. 기다리는 동안
+  스켈레톤, 실패하면 요약만 감추고 줄별 번역은 그대로 쓴다(에러 카드를 띄우지 않는다).
+- 키가 없으면 503 + JSON 본문, 429 는 `잠시 후 다시 시도해 주세요`.

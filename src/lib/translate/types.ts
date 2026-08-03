@@ -18,6 +18,19 @@ export type TranslatedLine = {
 
 export type ImageTranslateResult = TranslateResult & { lines: TranslatedLine[] };
 
+/**
+ * 사진 한 장을 줄 단위로 번역하면 잔글씨(카드 수수료·일요일 서비스 차지 같은)가
+ * 목록 아래에 묻힌다. 그 사진이 무엇이고 무엇을 조심해야 하는지 LLM 이 정리한 결과.
+ */
+export type PhotoSummary = {
+  kind: 'menu' | 'sign' | 'notice' | 'other';
+  summary: string;
+  categories: { name: string; items: string[] }[];
+  /** 돈·주의 관련. 이 기능의 핵심이므로 비어 있어도 필드는 유지한다. */
+  cautions: string[];
+  recommendations: string[];
+};
+
 export const LANG: Record<Direction, { from: string; to: string }> = {
   'ko-en': { from: 'ko', to: 'en' },
   'en-ko': { from: 'en', to: 'ko' },

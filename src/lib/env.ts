@@ -157,3 +157,15 @@ export function requireGoogleVisionKey(): string {
   }
   return v;
 }
+
+/** 서버 라우트에서 LLM 요약 호출 시. 브라우저에 절대 노출하지 않는다. */
+export function requireAnthropicKey(): string {
+  assertServer('ANTHROPIC_API_KEY');
+  const v = process.env.ANTHROPIC_API_KEY;
+  if (!v || v.trim() === '') {
+    throw new Error(
+      `[env] 'ANTHROPIC_API_KEY' 가 설정되지 않았습니다. .env.local 에 값을 추가하세요.`,
+    );
+  }
+  return v;
+}

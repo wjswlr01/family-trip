@@ -29,12 +29,14 @@ import {
   type Phrase,
 } from '@/lib/hooks/use-phrases';
 import { PhotoLines } from '@/components/translate/photo-lines';
+import { SummaryCard } from '@/components/translate/summary-card';
 import { useCurrentTrip } from '@/lib/hooks/use-current-trip';
 import { prepareImage, readJson } from '@/lib/translate/client';
 import {
   googleTranslateUrl,
   type Direction,
   type ImageTranslateResult,
+  type PhotoSummary,
   type TranslateResult,
   type TranslatedLine,
 } from '@/lib/translate/types';
@@ -76,6 +78,10 @@ export function TranslateView({ userId }: { userId: string }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [savingPhrase, setSavingPhrase] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  const [summary, setSummary] = useState<PhotoSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  // 새 사진을 찍으면 앞 사진의 요약은 버린다 — 늦게 도착해 엉뚱한 사진에 붙으면 안 된다.
+  const summaryAbort = useRef<AbortController | null>(null);
 
   // 실패했을 때 구글 번역 앱으로 넘길 원문. 사진 번역이면 인식한 글자를 쓴다.
   const [fallbackText, setFallbackText] = useState('');
@@ -126,6 +132,8 @@ export function TranslateView({ userId }: { userId: string }) {
       setResult({ source: json.source, translated: json.translated });
       setLines(json.lines ?? []);
       setFallbackText(json.source ?? '');
+      // 기다리지 않는다 — 줄별 번역은 이미 화면에 있고 요약은 뒤따라 채운다.
+      void runSummary(json);
     } catch (e) {
       setResult(null);
       setErrorMsg(e instanceof Error ? e.message : '사진을 번역하지 못했습니다');
@@ -134,11 +142,48 @@ export function TranslateView({ userId }: { userId: string }) {
     }
   }
 
+  /**
+   * 사진 한 장에 딱 한 번. 번역이 끝난 직후 자동으로 부르고 결과를 상태에 담아 둔다.
+   * 실패하면 요약만 감춘다 — 줄별 번역은 이미 쓸 수 있으므로 에러 카드를 띄우지 않는다.
+   */
+  async function runSummary(json: ImageTranslateResult) {
+    const found = json.lines ?? [];
+    if (found.length === 0) return;
+
+    const controller = new AbortController();
+    summaryAbort.current = controller;
+    setSummaryLoading(true);
+    try {
+      const res = await fetch('/api/translate/summarize', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          source: json.source,
+          lines: found.map((l) => ({ source: l.source, translated: l.translated })),
+        }),
+      });
+      setSummary(await readJson<PhotoSummary>(res, '요약하지 못했습니다'));
+    } catch (e) {
+      if (e instanceof Error && e.name === 'AbortError') return;
+      console.error('[translate] 요약 실패', e);
+    } finally {
+      if (summaryAbort.current === controller) {
+        summaryAbort.current = null;
+        setSummaryLoading(false);
+      }
+    }
+  }
+
   function resetLines() {
     setLines([]);
     setActiveLine(null);
     setOverlay(false);
     setListOpen(false);
+    summaryAbort.current?.abort();
+    summaryAbort.current = null;
+    setSummary(null);
+    setSummaryLoading(false);
   }
 
   function clearPhoto() {
@@ -330,6 +375,10 @@ export function TranslateView({ userId }: { userId: string }) {
               )}
             </div>
           )}
+
+          {/* 요약 — 잔글씨가 목록 아래에 묻히지 않게 사진 바로 아래에 둔다. */}
+          <SummaryCard summary={summary} loading={summaryLoading} />
+
           {result && (
             <div className="flex flex-col gap-2 p-4">
               {lines.length === 0 && (
