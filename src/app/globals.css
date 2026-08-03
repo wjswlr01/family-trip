@@ -60,6 +60,13 @@
   --color-day-4: #C0496F;
   --color-day-5: #0E7490;
 
+  /* 저장 장소 마커·필터 칩의 카테고리 색. Day 색과 계열을 달리 잡아
+     "번호 마커(Day 색)" 와 "저장 핀(카테고리 색)" 을 헷갈리지 않게 한다. */
+  --color-cat-food: #E0632B;
+  --color-cat-cafe: #8B5E3C;
+  --color-cat-sight: #7C5BD2;
+  --color-cat-etc: #6B7280;
+
   /* Personal color palette (고정 6색, from Claude Design 시안) */
   --color-member-dad: #D9772B;
   --color-member-mom: #C0496F;

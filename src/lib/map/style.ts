@@ -1,3 +1,4 @@
+import type { PlaceCategory } from '@/lib/hooks/use-places';
 import type { TravelMode } from '@/lib/routes/types';
 
 /** 구글 지도 오버레이에는 Tailwind 클래스를 쓸 수 없어 @theme 토큰 값을 직접 읽는다. */
@@ -13,6 +14,11 @@ export function dayColorToken(dayNo: number): string {
 /** CSS 로 쓸 때. 구글 오버레이에는 cssVar(dayColorToken(n)) 로 실제 값을 넘긴다. */
 export function dayColorCss(dayNo: number): string {
   return `var(${dayColorToken(dayNo)})`;
+}
+
+/** 저장 장소 핀 색 — 번호 마커(Day 색)와 헷갈리지 않게 계열을 달리 잡았다. */
+export function catColorToken(category: PlaceCategory): string {
+  return `--color-cat-${category}`;
 }
 
 /** 수단별 선 스타일 (SPEC §3.4): 차량 실선 / 대중교통 점선 / 도보 짧은 점선. */

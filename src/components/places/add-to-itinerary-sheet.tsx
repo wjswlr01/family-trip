@@ -11,6 +11,9 @@ type Props = {
   onClose: () => void;
   trip: Trip | null;
   placeName: string | null; // 헤더용
+  /** 지도 탭처럼 이미 어떤 Day 를 보고 있을 때 그 Day·시각으로 열린다. */
+  initialDay?: number;
+  initialTime?: string;
   saving?: boolean;
   onConfirm: (input: { day_no: number; time: string }) => void;
 };
@@ -19,20 +22,29 @@ type Props = {
  * 시안 06 바텀시트 — "일정에 넣기".
  * Day 칩 + HH:mm 시간 인풋 + 확인 버튼.
  */
-export function AddToItinerarySheet({ open, onClose, trip, placeName, saving, onConfirm }: Props) {
+export function AddToItinerarySheet({
+  open,
+  onClose,
+  trip,
+  placeName,
+  initialDay,
+  initialTime,
+  saving,
+  onConfirm,
+}: Props) {
   const days = trip ? tripDays(trip) : [];
-  const [dayNo, setDayNo] = useState<number>(0);
-  const [hour, setHour] = useState('10');
-  const [minute, setMinute] = useState('00');
+  const [dayNo, setDayNo] = useState<number>(initialDay ?? 0);
+  const [hour, setHour] = useState(initialTime?.slice(0, 2) ?? '10');
+  const [minute, setMinute] = useState(initialTime?.slice(3, 5) ?? '00');
 
   // 시트가 새로 열릴 때마다 초기화 (setState-during-render 패턴 — React 19 권장).
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
-      setDayNo(0);
-      setHour('10');
-      setMinute('00');
+      setDayNo(initialDay ?? 0);
+      setHour(initialTime?.slice(0, 2) ?? '10');
+      setMinute(initialTime?.slice(3, 5) ?? '00');
     }
   }
 

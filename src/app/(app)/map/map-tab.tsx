@@ -6,13 +6,16 @@ import { useRouter } from 'next/navigation';
 import { importLibrary, setOptions } from '@googlemaps/js-api-loader';
 import { ConfirmSheet, DayChip, useConfirmSheet } from '@/components/ui';
 import { SavePlaceSheet } from '@/components/places/save-place-sheet';
+import { AddToItinerarySheet } from '@/components/places/add-to-itinerary-sheet';
 import { ItineraryItemSheet } from '@/components/itinerary/item-sheet';
 import { AddPlaceSheet } from '@/components/map/add-place-sheet';
 import { DayNoteSheet } from '@/components/map/day-note-sheet';
 import { DaySheet, SHEET_SNAPS, type SheetSnap } from '@/components/map/day-sheet';
+import { MapFilters } from '@/components/map/map-filters';
 import { PlaceActionSheet } from '@/components/map/place-action-sheet';
 import { requireGoogleMapsKey } from '@/lib/env';
-import { cssVar, dayColorToken, strokeFor } from '@/lib/map/style';
+import { catColorToken, cssVar, dayColorToken, strokeFor } from '@/lib/map/style';
+import { SAVED_PIN_SIZE, savedPinUrl } from '@/lib/map/saved-pin';
 import { guessCategory, placeDetails, type PlaceDetails } from '@/lib/places/api';
 import { tripDateRange, tripDays, useCurrentTrip } from '@/lib/hooks/use-current-trip';
 import { useDayNotes, useUpsertDayNote } from '@/lib/hooks/use-day-notes';
@@ -36,8 +39,15 @@ type Libs = {
   Polyline: typeof google.maps.Polyline;
   LatLngBounds: typeof google.maps.LatLngBounds;
   SymbolPath: typeof google.maps.SymbolPath;
+  Size: typeof google.maps.Size;
+  Point: typeof google.maps.Point;
   encoding: typeof google.maps.geometry.encoding;
 };
+
+/** 액션 시트가 다뤄야 하는 두 종류 — 이 Day 에 배치된 장소 / 저장만 한 장소. */
+type Selection =
+  | { kind: 'placed'; item: ItineraryItem; index: number }
+  | { kind: 'saved'; place: SavedPlace };
 
 export function MapTab({ userId }: { userId: string }) {
   const tripQ = useCurrentTrip();
@@ -58,14 +68,20 @@ export function MapTab({ userId }: { userId: string }) {
   const [dayNo, setDayNo] = useState(0);
   const [snap, setSnap] = useState<SheetSnap>('mid');
   const [editing, setEditing] = useState(false);
-  const [selected, setSelected] = useState<{ item: ItineraryItem; index: number } | null>(null);
+  const [selected, setSelected] = useState<Selection | null>(null);
   const [editingItem, setEditingItem] = useState<ItineraryItem | null>(null);
+  // 저장 마커에서 "이 Day 에 추가" 를 눌러 시간 선택을 기다리는 장소.
+  const [pendingAdd, setPendingAdd] = useState<SavedPlace | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   // 구글이 그려 주는 POI 를 누른 결과. 저장 전이라 아직 우리 장소가 아니다.
   const [poiDetails, setPoiDetails] = useState<PlaceDetails | null>(null);
   const [poiError, setPoiError] = useState<string | null>(null);
+
+  // ---- 레이어 필터 (SPEC §3.4.1) ----
+  const [showItinerary, setShowItinerary] = useState(true);
+  const [activeCats, setActiveCats] = useState<Set<PlaceCategory>>(new Set());
 
   const { segments } = useDayRoutes(trip, dayNo);
 
@@ -123,6 +139,8 @@ export function MapTab({ userId }: { userId: string }) {
           Polyline: maps.Polyline,
           LatLngBounds: core.LatLngBounds,
           SymbolPath: core.SymbolPath,
+          Size: core.Size,
+          Point: core.Point,
           encoding: geometry.encoding,
         });
         setMap(
@@ -226,6 +244,7 @@ export function MapTab({ userId }: { userId: string }) {
 
     for (const o of overlaysRef.current) o.setMap(null);
     overlaysRef.current = [];
+    if (!showItinerary) return;
 
     const color = cssVar(dayColorToken(dayNo));
     const bounds = new libs.LatLngBounds();
@@ -254,7 +273,7 @@ export function MapTab({ userId }: { userId: string }) {
           strokeWeight: 2,
         },
       });
-      marker.addListener('click', () => setSelected({ item: it, index: i }));
+      marker.addListener('click', () => setSelected({ kind: 'placed', item: it, index: i }));
       overlaysRef.current.push(marker);
       bounds.extend(position);
     });
@@ -276,7 +295,59 @@ export function MapTab({ userId }: { userId: string }) {
     });
     // 장소가 하나뿐이면 fitBounds 가 과도하게 확대한다.
     if (items.length === 1) map.setZoom(15);
-  }, [map, libs, items, paths, dayNo, snap, stageH]);
+  }, [map, libs, items, paths, dayNo, snap, stageH, showItinerary]);
+
+  // ---- 저장 장소 레이어 ----
+  // 화면 밖 마커는 만들지 않는다. 지도가 멈출 때(idle)의 뷰포트를 기준으로 다시 고른다.
+  // idle 은 지도 로드 직후에도 한 번 오므로 따로 초기값을 읽지 않는다.
+  const [viewBounds, setViewBounds] = useState<google.maps.LatLngBounds | null>(null);
+  useEffect(() => {
+    if (!map) return;
+    const listener = map.addListener('idle', () => setViewBounds(map.getBounds() ?? null));
+    return () => listener.remove();
+  }, [map]);
+
+  const savedVisible = useMemo(() => {
+    if (activeCats.size === 0) return [];
+    // "저장만 하고 아직 배치 안 한" 곳이라 어느 Day 에든 들어간 장소는 뺀다.
+    const placed = new Set((itineraryQ.data ?? []).map((it) => it.place_id));
+    return (placesQ.data ?? []).filter(
+      (p) =>
+        !placed.has(p.id) &&
+        activeCats.has(p.category) &&
+        (viewBounds === null || viewBounds.contains({ lat: p.lat, lng: p.lng })),
+    );
+  }, [placesQ.data, itineraryQ.data, activeCats, viewBounds]);
+
+  const savedRef = useRef<google.maps.Marker[]>([]);
+  useEffect(() => {
+    if (!map || !libs) return;
+    for (const m of savedRef.current) m.setMap(null);
+    savedRef.current = savedVisible.map((p) => {
+      const marker = new libs.Marker({
+        map,
+        position: { lat: p.lat, lng: p.lng },
+        title: p.name,
+        // 번호 마커(10)보다 아래. 겹치면 일정이 먼저 잡혀야 한다.
+        zIndex: 5,
+        icon: {
+          url: savedPinUrl(p.category, cssVar(catColorToken(p.category)), cssVar('--color-card')),
+          scaledSize: new libs.Size(SAVED_PIN_SIZE.w, SAVED_PIN_SIZE.h),
+          anchor: new libs.Point(SAVED_PIN_SIZE.w / 2, SAVED_PIN_SIZE.h),
+        },
+      });
+      marker.addListener('click', () => setSelected({ kind: 'saved', place: p }));
+      return marker;
+    });
+  }, [map, libs, savedVisible]);
+
+  function toggleCat(cat: PlaceCategory) {
+    setActiveCats((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(cat)) next.add(cat);
+      return next;
+    });
+  }
 
   const dayMeta = days.find((d) => d.day === dayNo);
   const dayNote = dayNotesQ.data?.get(dayNo);
@@ -288,7 +359,7 @@ export function MapTab({ userId }: { userId: string }) {
 
   function onSelectRow(item: ItineraryItem, index: number) {
     if (editing) setEditingItem(item);
-    else setSelected({ item, index });
+    else setSelected({ kind: 'placed', item, index });
   }
 
   function shiftDay(delta: 1 | -1) {
@@ -308,6 +379,26 @@ export function MapTab({ userId }: { userId: string }) {
         created_by: userId,
       });
       setAddOpen(false);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : '장소 추가 실패');
+    }
+  }
+
+  // 저장 마커 → "이 Day 에 추가". 넣고 나면 저장 레이어에서 빠지고 번호 마커로 바뀐다.
+  async function onAddPending(input: { day_no: number; time: string }) {
+    if (!trip || !pendingAdd) return;
+    setErrorMsg(null);
+    try {
+      await addItem.mutateAsync({
+        trip_id: trip.id,
+        place_id: pendingAdd.id,
+        day_no: input.day_no,
+        time: input.time,
+        created_by: userId,
+      });
+      setPendingAdd(null);
+      // 다른 Day 를 골랐다면 그 Day 로 따라간다 — 방금 넣은 곳이 보이지 않으면 헷갈린다.
+      if (input.day_no !== dayNo) setDayNo(input.day_no);
     } catch (e) {
       setErrorMsg(e instanceof Error ? e.message : '장소 추가 실패');
     }
@@ -384,8 +475,17 @@ export function MapTab({ userId }: { userId: string }) {
           aria-label={`Day ${dayNo} 지도`}
         />
 
+        <div className="absolute inset-x-0 top-0">
+          <MapFilters
+            itinerary={showItinerary}
+            onToggleItinerary={() => setShowItinerary((v) => !v)}
+            cats={activeCats}
+            onToggleCat={toggleCat}
+          />
+        </div>
+
         {note && (
-          <div className="pointer-events-none absolute inset-x-4 top-4">
+          <div className="pointer-events-none absolute inset-x-4 top-16">
             <p className="rounded-card border border-danger-subtle-border bg-danger-subtle p-3 text-center text-body-sm text-danger-strong">
               {note}
             </p>
@@ -414,10 +514,42 @@ export function MapTab({ userId }: { userId: string }) {
       <PlaceActionSheet
         open={selected !== null}
         onClose={() => setSelected(null)}
-        item={selected?.item ?? null}
-        index={selected?.index ?? 0}
-        mode={selected ? modeAround(segments, selected.index) : null}
-        onDetail={() => selected && router.push(`/places/${selected.item.place_id}`)}
+        place={
+          selected === null
+            ? null
+            : selected.kind === 'placed'
+              ? selected.item.place
+              : selected.place
+        }
+        placed={
+          selected?.kind === 'placed' ? { index: selected.index, time: selected.item.time } : null
+        }
+        mode={selected?.kind === 'placed' ? modeAround(segments, selected.index) : null}
+        onDetail={() => {
+          if (!selected) return;
+          const id = selected.kind === 'placed' ? selected.item.place_id : selected.place.id;
+          router.push(`/places/${id}`);
+        }}
+        dayNo={dayNo}
+        onAddToDay={
+          selected?.kind === 'saved'
+            ? () => {
+                setPendingAdd(selected.place);
+                setSelected(null);
+              }
+            : undefined
+        }
+      />
+
+      <AddToItinerarySheet
+        open={pendingAdd !== null}
+        onClose={() => setPendingAdd(null)}
+        trip={trip}
+        placeName={pendingAdd?.name ?? null}
+        initialDay={dayNo}
+        initialTime={nextTime(items)}
+        saving={addItem.isPending}
+        onConfirm={onAddPending}
       />
 
       <AddPlaceSheet

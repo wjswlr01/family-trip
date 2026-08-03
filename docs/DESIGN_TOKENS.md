@@ -57,6 +57,17 @@ Tailwind v4 가 `--color-*`, `--text-*`, `--radius-*`, `--font-*`, `--shadow-*` 
 개인 색상 팔레트와 값이 겹치는 것이 있지만 **쓰이는 자리가 겹치지 않는다** (Day 색은 지도 전용).
 접근은 `lib/map/style.ts` 의 `dayColorToken()` / `dayColorCss()` 로만 한다.
 
+### 1.4.2 카테고리 색 (저장 장소 핀 · 필터 칩)
+| 토큰 | 값 | 카테고리 |
+|---|---|---|
+| `--color-cat-food` | `#E0632B` | 맛집 |
+| `--color-cat-cafe` | `#8B5E3C` | 카페 |
+| `--color-cat-sight` | `#7C5BD2` | 명소 |
+| `--color-cat-etc` | `#6B7280` | 기타 |
+
+Day 색과 계열을 일부러 달리 잡았다 — 지도에 "번호 마커(Day 색)" 와 "저장 핀(카테고리 색)" 이
+같이 뜨므로 색으로 두 층을 구분해야 한다. 접근은 `lib/map/style.ts` 의 `catColorToken()`.
+
 ### 1.5 개인 색상 팔레트 (고정 6색)
 UI 색상표와 절대 재사용하지 않는다 (아바타·댓글 전용).
 
@@ -241,6 +252,10 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 `n번째 · 카테고리` 배지 + 시각 + 평점(리뷰 수) + 주소. 아래는 `h-13` 버튼 두 개 —
 `상세 보기`(`accent-subtle`) → `/places/[id]`, `길찾기`(`bg-accent`) → 구글맵 딥링크 새 창.
 딥링크의 `travelmode` 는 그 장소에서 나가는 구간(마지막이면 들어오는 구간)의 수단이다.
+배치된 장소와 저장만 한 장소를 함께 받으므로 place prop 은 둘의 교집합인 `MapPlace` 형이고,
+순번·시각은 `placed` prop 으로 따로 받는다(없으면 `아직 일정에 없어요`).
+`onAddToDay` 를 주면 아래에 `Day N 에 추가`(`bg-accent`) 한 줄이 붙고 `길찾기` 는 중립색으로
+내려간다 — 한 시트에 강조 버튼이 둘이면 어느 쪽이 주 동작인지 흐려진다.
 
 **`<AddPlaceSheet />` · `<DayNoteSheet />`** (`components/map/`) — 시트 리스트 아래의
 `장소 추가` / `메모 추가` 가 연다. 전자는 저장함에서 아직 그 날에 없는 장소만 골라 보여 주고
@@ -292,6 +307,21 @@ padding 14, `rounded-card`, border hairline. 카테고리 아이콘 타일 56×5
 여행일이 멀어 실시간 데이터가 없고 현지에서는 구글맵 앱이 가장 정확하다.
 바텀시트에서는 텍스트 버튼(`min-h-11` + hairline 테두리), 타임라인에서는 자리가 좁아 아이콘만
 (`compact`, `w-9`, `aria-label` 로 이름 제공).
+
+### 7.8.3 레이어 필터 · 저장 장소 핀 (Phase 9)
+`components/map/map-filters.tsx` — 스테이지 위 `absolute inset-x-0 top-0` 에 겹치는 칩 줄.
+`[일정] [맛집] [카페] [명소] [기타]` 다중 토글 (SPEC §3.4.1). 칩은 `h-8` `rounded-pill`
+`text-caption` + 14px 아이콘, 꺼짐은 `border-hairline bg-card` muted, 켜짐은 흰 글씨 + 배경색
+(일정은 accent, 카테고리는 그 카테고리 색). 지도 위에 뜨므로 `shadow-fab`, 좁은 화면 대비
+`no-scrollbar` 가로 스크롤, 오른쪽 `pr-14` 는 `RIGHT_TOP` 줌 컨트롤 자리다.
+오류 카드는 칩 줄에 가리지 않게 `top-16` 으로 내렸다.
+
+저장 장소 마커는 `lib/map/saved-pin.ts` 의 `savedPinUrl()` 이 만드는 SVG 데이터 URL 이다
+(21×27, 속은 `--color-card` 로 비우고 테두리·글리프만 카테고리 색 → 채워진 번호 마커보다 연하다).
+글리프는 lucide 의 `Utensils`/`Coffee`/`Landmark` path 를 옮겨 담았다(`기타` 는 핀 안에 핀을
+넣으면 안 읽혀 점으로 대신). 데이터 URL 안에서는 CSS 변수가 풀리지 않으므로 색은
+`cssVar(catColorToken())` 로 미리 뽑아 넘긴다. `anchor` 는 꼬리 끝, `zIndex: 5`(번호 마커는 10).
+뷰포트(`idle` 시점의 `map.getBounds()`) 안에 있는 장소만 마커를 만들고, 클러스터링은 하지 않는다.
 
 ### 7.9 `<BottomTabs />` (재작성)
 4탭 고정. 활성 라벨 13·600 accent, 비활성 14·400 muted. 높이 84 + 세이프에어리어 22.

@@ -1,6 +1,9 @@
 import { Coffee, Landmark, MapPin, Utensils, type LucideIcon } from 'lucide-react';
 import type { PlaceCategory } from '@/lib/hooks/use-places';
 
+/** 화면에 늘어놓을 때의 순서 (필터 칩 등). */
+export const CATEGORIES: PlaceCategory[] = ['food', 'cafe', 'sight', 'etc'];
+
 export const CATEGORY_ICON: Record<PlaceCategory, LucideIcon> = {
   food: Utensils,
   cafe: Coffee,

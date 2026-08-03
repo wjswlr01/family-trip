@@ -2,28 +2,52 @@
 
 import { useState } from 'react';
 import Image from 'next/image';
-import { ChevronRight, Navigation, Star } from 'lucide-react';
+import { CalendarPlus, ChevronRight, Navigation, Star } from 'lucide-react';
 import { BottomSheet } from '@/components/ui';
 import { CATEGORY_ICON, CATEGORY_LABEL } from '@/components/places/category';
 import { photoUrl, staticMapUrl } from '@/lib/places/media';
-import type { ItineraryItem } from '@/lib/hooks/use-itinerary';
+import type { PlaceCategory } from '@/lib/hooks/use-places';
 import { destinationUrl, MODE_LABEL, type TravelMode } from '@/lib/routes/types';
+
+/** 배치된 장소(itinerary_items.place)와 저장만 한 장소(SavedPlace) 모두 만족하는 최소 형태. */
+export type MapPlace = {
+  id: string;
+  name: string;
+  address: string | null;
+  lat: number;
+  lng: number;
+  rating: number | null;
+  user_rating_count: number | null;
+  category: PlaceCategory;
+  photo_ref: string | null;
+};
 
 type Props = {
   open: boolean;
   onClose: () => void;
-  item: ItineraryItem | null;
-  /** 몇 번째 장소인지 (0-based). 배지 숫자와 맞춘다. */
-  index: number;
+  place: MapPlace | null;
+  /** 이 Day 에 배치된 장소일 때의 순번(0-based)·시각. 저장만 한 장소는 null. */
+  placed: { index: number; time: string } | null;
   /** 이 장소로/에서 이어지는 구간의 이동수단. 딥링크의 travelmode 로 넘긴다. */
   mode: TravelMode | null;
   onDetail: () => void;
+  /** 저장만 한 장소일 때 "이 Day 에 추가" 버튼을 띄운다. */
+  dayNo?: number;
+  onAddToDay?: () => void;
 };
 
-/** 지도·리스트에서 장소를 탭했을 때의 액션 시트 — 상세로 갈지, 길을 찾을지만 묻는다. */
-export function PlaceActionSheet({ open, onClose, item, index, mode, onDetail }: Props) {
-  if (!item) return null;
-  const place = item.place;
+/** 지도·리스트에서 장소를 탭했을 때의 액션 시트 (SPEC §3.4.1). */
+export function PlaceActionSheet({
+  open,
+  onClose,
+  place,
+  placed,
+  mode,
+  onDetail,
+  dayNo,
+  onAddToDay,
+}: Props) {
+  if (!place) return null;
 
   return (
     <BottomSheet open={open} onClose={onClose} title={place.name}>
@@ -33,9 +57,14 @@ export function PlaceActionSheet({ open, onClose, item, index, mode, onDetail }:
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-text-muted">
               <span className="rounded-badge bg-mute px-1.5 py-0.5 text-caption">
-                {index + 1}번째 · {CATEGORY_LABEL[place.category]}
+                {placed && `${placed.index + 1}번째 · `}
+                {CATEGORY_LABEL[place.category]}
               </span>
-              <span className="tabular">{item.time.slice(0, 5)}</span>
+              {placed ? (
+                <span className="tabular">{placed.time.slice(0, 5)}</span>
+              ) : (
+                <span className="text-caption">아직 일정에 없어요</span>
+              )}
             </div>
             {place.rating !== null && (
               <span className="flex items-center gap-1 text-body-sm tabular text-text-muted">
@@ -49,26 +78,42 @@ export function PlaceActionSheet({ open, onClose, item, index, mode, onDetail }:
           </div>
         </div>
 
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={onDetail}
-            className="flex h-13 flex-1 items-center justify-center gap-1 rounded-button bg-accent-subtle text-body font-semibold text-accent"
-          >
-            상세 보기
-            <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
-          </button>
-          {/* 현지 실시간 정보는 구글맵 앱이 정확하다. 새 창으로 넘긴다. */}
-          <a
-            href={destinationUrl({ lat: place.lat, lng: place.lng }, mode ?? undefined)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex h-13 flex-1 items-center justify-center gap-1.5 rounded-button bg-accent text-body font-semibold text-white"
-          >
-            <Navigation className="h-4 w-4" strokeWidth={1.5} />
-            길찾기
-            {mode && <span className="text-caption font-normal">({MODE_LABEL[mode]})</span>}
-          </a>
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={onDetail}
+              className="flex h-13 flex-1 items-center justify-center gap-1 rounded-button bg-accent-subtle text-body font-semibold text-accent"
+            >
+              상세 보기
+              <ChevronRight className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+            {/* 현지 실시간 정보는 구글맵 앱이 정확하다. 새 창으로 넘긴다. */}
+            <a
+              href={destinationUrl({ lat: place.lat, lng: place.lng }, mode ?? undefined)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={
+                onAddToDay
+                  ? 'flex h-13 flex-1 items-center justify-center gap-1.5 rounded-button border border-hairline bg-card text-body font-semibold text-text-muted'
+                  : 'flex h-13 flex-1 items-center justify-center gap-1.5 rounded-button bg-accent text-body font-semibold text-white'
+              }
+            >
+              <Navigation className="h-4 w-4" strokeWidth={1.5} />
+              길찾기
+              {mode && <span className="text-caption font-normal">({MODE_LABEL[mode]})</span>}
+            </a>
+          </div>
+          {onAddToDay && (
+            <button
+              type="button"
+              onClick={onAddToDay}
+              className="flex h-13 items-center justify-center gap-1.5 rounded-button bg-accent text-body font-semibold text-white"
+            >
+              <CalendarPlus className="h-4 w-4" strokeWidth={1.5} />
+              Day {dayNo} 에 추가
+            </button>
+          )}
         </div>
       </div>
     </BottomSheet>
@@ -76,7 +121,7 @@ export function PlaceActionSheet({ open, onClose, item, index, mode, onDetail }:
 }
 
 /** 대표 사진 썸네일. 사진이 없으면 정적 지도, 그마저 실패하면 카테고리 아이콘. */
-function PlaceThumb({ place }: { place: ItineraryItem['place'] }) {
+function PlaceThumb({ place }: { place: MapPlace }) {
   const [failed, setFailed] = useState(false);
   const Icon = CATEGORY_ICON[place.category];
   const src = place.photo_ref ? photoUrl(place.photo_ref, 200) : staticMapUrl(place.lat, place.lng);
