@@ -7,10 +7,11 @@ import {
   ArrowLeftRight,
   Camera,
   Check,
-  ChevronDown,
   ChevronLeft,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   Maximize2,
   Plus,
   Star,
@@ -25,7 +26,7 @@ import {
   usePhrases,
   type Phrase,
 } from '@/lib/hooks/use-phrases';
-import { PhotoOverlay } from '@/components/translate/photo-overlay';
+import { PhotoLines } from '@/components/translate/photo-lines';
 import { useCurrentTrip } from '@/lib/hooks/use-current-trip';
 import { prepareImage, readJson } from '@/lib/translate/client';
 import {
@@ -51,6 +52,8 @@ export function TranslateView({ userId }: { userId: string }) {
   const deletePhrase = useDeletePhrase();
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const photoRef = useRef<HTMLDivElement>(null);
+  const cardRefs = useRef<(HTMLLIElement | null)[]>([]);
   const [direction, setDirection] = useState<Direction>('ko-en');
   const [text, setText] = useState('');
   const [result, setResult] = useState<TranslateResult | null>(null);
@@ -58,8 +61,8 @@ export function TranslateView({ userId }: { userId: string }) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [lines, setLines] = useState<TranslatedLine[]>([]);
-  const [hiddenCount, setHiddenCount] = useState(0);
-  const [textOpen, setTextOpen] = useState(false);
+  const [overlay, setOverlay] = useState(false);
+  const [activeLine, setActiveLine] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const [big, setBig] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -77,7 +80,7 @@ export function TranslateView({ userId }: { userId: string }) {
     setErrorMsg(null);
     setFallbackText(q);
     clearPhoto();
-    setLines([]);
+    resetLines();
     try {
       const res = await fetch('/api/translate', {
         method: 'POST',
@@ -98,9 +101,7 @@ export function TranslateView({ userId }: { userId: string }) {
     setErrorMsg(null);
     setFallbackText('');
     clearPhoto();
-    setLines([]);
-    setHiddenCount(0);
-    setTextOpen(false);
+    resetLines();
     try {
       // 화면에 띄우는 것도 보내는 것과 같은 파일이어야 오버레이 좌표가 맞는다.
       const prepared = await prepareImage(file);
@@ -122,6 +123,25 @@ export function TranslateView({ userId }: { userId: string }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function resetLines() {
+    setLines([]);
+    setActiveLine(null);
+    setOverlay(false);
+    cardRefs.current = [];
+  }
+
+  /** 카드 → 사진. 사진에서 그 줄을 표시하고 사진이 보이는 곳까지 올린다. */
+  function selectFromCard(index: number) {
+    setActiveLine(index);
+    photoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  /** 사진 → 카드. 목록에서 짝이 되는 카드로 내려간다. */
+  function selectFromPhoto(index: number) {
+    setActiveLine(index);
+    cardRefs.current[index]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
   function clearPhoto() {
@@ -267,17 +287,29 @@ export function TranslateView({ userId }: { userId: string }) {
         </div>
       )}
 
-      {/* 사진은 원문 자리에 번역문을 덮어서 보여 준다. 글로 나열하면 어느 줄인지 알 수 없다. */}
+      {/*
+        사진 번역은 사진(축소) + 줄별 카드 목록이 기본이다. 번역문을 사진 위에 덮는 방식은
+        메뉴판처럼 줄이 촘촘하면 서로 겹쳐서 오히려 못 읽는다 — 토글로 내려 두었다.
+      */}
       {(result || photoUrl) && (
         <section className="mx-5 mt-3 overflow-hidden rounded-card border border-hairline bg-card">
-          {photoUrl &&
-            (lines.length > 0 ? (
-              <PhotoOverlay src={photoUrl} lines={lines} onHiddenCount={setHiddenCount} />
-            ) : (
-              // 글자를 못 찾았을 때도 무엇을 찍었는지는 보여 준다.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={photoUrl} alt="번역한 사진" className="block w-full" />
-            ))}
+          {photoUrl && (
+            <div ref={photoRef} className="scroll-mt-16 bg-mute p-2">
+              {lines.length > 0 ? (
+                <PhotoLines
+                  src={photoUrl}
+                  lines={lines}
+                  overlay={overlay}
+                  activeIndex={activeLine}
+                  onSelect={selectFromPhoto}
+                />
+              ) : (
+                // 글자를 못 찾았을 때도 무엇을 찍었는지는 보여 준다.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={photoUrl} alt="번역한 사진" className="mx-auto block max-h-[42vh]" />
+              )}
+            </div>
+          )}
           {result && (
             <div className="flex flex-col gap-2 p-4">
               {lines.length === 0 && (
@@ -311,47 +343,64 @@ export function TranslateView({ userId }: { userId: string }) {
             </div>
           )}
 
-          {/* 오버레이가 겹치거나 작아서 빠진 줄이 있을 수 있으니 목록도 남긴다. */}
+          {/* 줄별 대응 목록 — 사진에서 빠지는 줄이 없도록 인식한 줄을 전부 싣는다. */}
           {lines.length > 0 && (
             <div className="border-t border-hairline">
               <button
                 type="button"
-                onClick={() => setTextOpen((v) => !v)}
-                aria-expanded={textOpen}
-                aria-controls="photo-text"
-                className="t-tap flex w-full items-center justify-center gap-1.5 t-md font-semibold text-text"
+                onClick={() => setOverlay((v) => !v)}
+                aria-pressed={overlay}
+                className="t-tap flex w-full items-center justify-center gap-2 t-md font-semibold text-text"
               >
-                {textOpen ? '접기' : '전체 텍스트 보기'}
-                {hiddenCount > 0 && !textOpen && (
-                  <span className="t-xs font-normal text-text-muted">
-                    작은 글씨 {hiddenCount}줄 포함
-                  </span>
+                {overlay ? (
+                  <EyeOff className="h-5 w-5" strokeWidth={1.5} />
+                ) : (
+                  <Eye className="h-5 w-5" strokeWidth={1.5} />
                 )}
-                <ChevronDown
-                  className={clsx('h-5 w-5 transition-transform duration-200', textOpen && 'rotate-180')}
-                  strokeWidth={1.5}
-                />
+                {overlay ? '겹쳐 보기 끄기' : '사진에 겹쳐 보기'}
               </button>
 
-              {/* 접혀 있어도 DOM 에 남아야 높이 애니메이션이 되므로 inert 로 초점에서만 뺀다. */}
-              <div id="photo-text" className="collapsible" data-open={textOpen} inert={!textOpen}>
-                <div>
-                  <ul className="flex flex-col gap-3 px-4 pb-4">
-                    {lines.map((line, i) => (
-                      <li key={i} className="flex flex-col">
-                        <span className="t-xs text-text-muted">{line.source}</span>
-                        <button
-                          type="button"
-                          onClick={() => setBig(line.translated)}
-                          className="text-left t-lg font-semibold text-text"
-                        >
-                          {line.translated}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+              <div className="flex items-baseline justify-between border-t border-hairline px-4 pt-3">
+                <h2 className="t-md font-semibold text-text">
+                  줄별 번역
+                  <span className="ml-1.5 t-xs font-normal text-text-muted tabular">
+                    {lines.length}
+                  </span>
+                </h2>
+                <span className="t-xs text-text-muted">사진에서 줄을 눌러도 됩니다</span>
               </div>
+
+              <ul className="flex flex-col gap-2 p-3">
+                {lines.map((line, i) => (
+                  <li
+                    key={i}
+                    ref={(el) => {
+                      cardRefs.current[i] = el;
+                    }}
+                    className={clsx(
+                      'flex scroll-mt-16 items-center gap-2 rounded-card border p-3',
+                      activeLine === i ? 'border-accent bg-accent-subtle' : 'border-hairline',
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => selectFromCard(i)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <span className="block t-xs text-text-muted">{line.source}</span>
+                      <span className="block t-lg font-semibold text-text">{line.translated}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBig(line.translated)}
+                      aria-label={`${line.translated} 크게 보기`}
+                      className="grid h-11 w-11 flex-none place-items-center rounded-button text-text-muted"
+                    >
+                      <Maximize2 className="h-5 w-5" strokeWidth={1.5} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </section>

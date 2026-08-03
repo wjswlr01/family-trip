@@ -117,7 +117,8 @@ async function handle(req: Request) {
     translated: out.texts.join('\n'),
     lines: lines.map((l, i) => ({
       source: l.text,
-      translated: out.texts[i] ?? '',
+      // 번역이 비어 돌아온 줄도 목록에서 빠지면 안 된다 — 원문을 그대로 채운다.
+      translated: out.texts[i] || l.text,
       box: {
         x: (l.box.x / width) * 100,
         y: (l.box.y / height) * 100,

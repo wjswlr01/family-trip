@@ -4,15 +4,19 @@ import type { Box } from './types';
 export type Line = { text: string; box: Box };
 
 /** 같은 줄로 볼 세로 겹침 — 낱말 높이의 이 비율만큼 중심이 어긋나도 같은 줄로 본다. */
-const CENTER_TOLERANCE = 0.6;
+const CENTER_TOLERANCE = 0.4;
 /** 글자 크기가 이 배수 이상 차이 나면 다른 줄 (제목과 본문이 붙어 버리는 것을 막는다). */
 const HEIGHT_RATIO = 2;
-/** 낱말 사이 빈칸 허용치 — 줄 높이의 배수. 메뉴판의 "이름 …… 가격" 은 붙이고 옆 단은 끊는다. */
-const GAP_RATIO = 2.5;
+/**
+ * 낱말 사이 빈칸 허용치 — 줄 높이의 배수. 낱말 하나 폭보다 좁게 잡아야
+ * 메뉴판의 "이름 ……… 가격" 이 한 덩어리로 뭉치지 않는다.
+ */
+const GAP_RATIO = 1.2;
 
 /**
  * Vision 은 글자를 낱말 단위로 쪼개 준다. 낱말마다 번역하면 뜻이 무너지고 호출 수도
- * 늘어나므로, 세로 위치·높이가 비슷하고 가로로 이어지는 낱말을 한 줄로 합친다.
+ * 늘어나므로, 세로 위치·높이가 비슷하고 가로로 붙어 있는 낱말만 한 줄로 합친다.
+ * 애매하면 합치지 않는다 — 잘못 합친 줄은 번역문까지 엉키지만, 나뉜 줄은 목록에서 읽힌다.
  */
 export function groupIntoLines(words: Word[]): Line[] {
   const sorted = [...words].sort((a, b) => centerY(a.box) - centerY(b.box));
