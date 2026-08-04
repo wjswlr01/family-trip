@@ -247,7 +247,7 @@ export function PlaceDetail({ placeId, userId }: { placeId: string; userId: stri
       <section className="px-6 pt-5">
         <button
           type="button"
-          onClick={() => (scheduled ? router.push('/itinerary') : setScheduling(true))}
+          onClick={() => (scheduled ? router.push('/schedule') : setScheduling(true))}
           className={clsx(
             'flex h-12 w-full items-center justify-center gap-1.5 rounded-button text-body font-semibold',
             scheduled ? 'bg-accent-subtle text-accent' : 'bg-accent text-white',

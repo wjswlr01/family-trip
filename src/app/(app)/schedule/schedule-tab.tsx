@@ -28,6 +28,7 @@ import {
   type ItineraryItem,
 } from '@/lib/hooks/use-itinerary';
 import { useDayRoutes } from '@/lib/hooks/use-day-routes';
+import { useCommentSummary } from '@/lib/hooks/use-comments';
 
 const SYDNEY = { lat: -33.8688, lng: 151.2093 };
 
@@ -49,12 +50,13 @@ type Selection =
   | { kind: 'placed'; item: ItineraryItem; index: number }
   | { kind: 'saved'; place: SavedPlace };
 
-export function MapTab({ userId }: { userId: string }) {
+export function ScheduleTab({ userId }: { userId: string }) {
   const tripQ = useCurrentTrip();
   const trip = tripQ.data ?? null;
   const itineraryQ = useItinerary(trip?.id);
   const placesQ = usePlaces(trip?.id);
   const dayNotesQ = useDayNotes(trip?.id);
+  const commentsQ = useCommentSummary(trip?.id);
   const savePlace = useSavePlace();
   const addItem = useAddItineraryItem();
   const updateItem = useUpdateItineraryItem();
@@ -510,6 +512,7 @@ export function MapTab({ userId }: { userId: string }) {
           onSnapChange={setSnap}
           items={items}
           segments={segments}
+          comments={commentsQ.data}
           dayNote={dayNote}
           loading={itineraryQ.isLoading}
           editing={editing}

@@ -244,7 +244,8 @@ export function SavedTab({ userId }: { userId: string }) {
               <PlaceCard
                 category={p.category}
                 title={p.name}
-                meta={p.address ?? ''}
+                address={p.address}
+                photoRef={p.photo_ref}
                 members={comments?.members}
                 commentCount={comments?.count}
                 onClick={() => router.push(`/places/${p.id}`)}

@@ -8,6 +8,8 @@ export type Phrase = {
   trip_id: string;
   source_text: string;
   translated_text: string;
+  /** 영어(translated_text)를 부모님이 소리 내어 읽을 수 있도록 한 한글 발음. LLM 이 채운다. */
+  pronunciation: string | null;
   sort_order: number;
   is_default: boolean;
   hidden: boolean;
@@ -16,7 +18,7 @@ export type Phrase = {
 };
 
 const COLUMNS =
-  'id, trip_id, source_text, translated_text, sort_order, is_default, hidden, created_by, created_at';
+  'id, trip_id, source_text, translated_text, pronunciation, sort_order, is_default, hidden, created_by, created_at';
 
 const key = (tripId: string) => ['phrases', tripId] as const;
 
@@ -79,6 +81,8 @@ export function useAddPhrase() {
       trip_id: string;
       source_text: string;
       translated_text: string;
+      /** 저장 시점에 알려진 발음. 없으면 null 로 두었다가 나중에 표시할 때 채운다. */
+      pronunciation: string | null;
       created_by: string;
     }) => {
       const supabase = createSupabaseBrowserClient();

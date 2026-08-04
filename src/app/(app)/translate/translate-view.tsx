@@ -76,9 +76,12 @@ export function TranslateView({ userId }: { userId: string }) {
   const [overlay, setOverlay] = useState(false);
   const [activeLine, setActiveLine] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
-  const [big, setBig] = useState<string | null>(null);
+  const [big, setBig] = useState<{ text: string; pronunciation: string | null } | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [savingPhrase, setSavingPhrase] = useState(false);
+  // 방금 번역한 영어 문장의 한글 발음. 번역이 성공하면 뒤이어 채운다.
+  const [pronunciation, setPronunciation] = useState<string | null>(null);
+  const [pronLoading, setPronLoading] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [summary, setSummary] = useState<PhotoSummary | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
@@ -96,6 +99,8 @@ export function TranslateView({ userId }: { userId: string }) {
     setBusy(true);
     setErrorMsg(null);
     setFallbackText(q);
+    setPronunciation(null);
+    setPronLoading(false);
     clearPhoto();
     resetLines();
     try {
@@ -104,7 +109,12 @@ export function TranslateView({ userId }: { userId: string }) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text: q, direction: textDirection }),
       });
-      setResult(await readJson<TranslateResult>(res, '번역하지 못했습니다'));
+      const parsed = await readJson<TranslateResult>(res, '번역하지 못했습니다');
+      setResult(parsed);
+      // 영어를 얻은 경우에만 발음 요청 — 한국어 번역엔 발음이 필요 없다.
+      if (textDirection === 'ko-en' && parsed.translated) {
+        void fetchPronunciation(parsed.translated);
+      }
     } catch (e) {
       setResult(null);
       setErrorMsg(e instanceof Error ? e.message : '번역하지 못했습니다');
@@ -113,10 +123,33 @@ export function TranslateView({ userId }: { userId: string }) {
     }
   }
 
+  /** 영어 문장 한 개의 한글 발음을 뒤따라 채운다. 실패하면 조용히 숨긴다. */
+  async function fetchPronunciation(english: string): Promise<string | null> {
+    setPronLoading(true);
+    try {
+      const res = await fetch('/api/translate/pronounce', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ texts: [english] }),
+      });
+      if (!res.ok) return null;
+      const json = (await res.json()) as { pronunciations?: (string | null)[] };
+      const pron = json.pronunciations?.[0] ?? null;
+      setPronunciation(pron);
+      return pron;
+    } catch {
+      return null;
+    } finally {
+      setPronLoading(false);
+    }
+  }
+
   async function onPhoto(file: File) {
     setBusy(true);
     setErrorMsg(null);
     setFallbackText('');
+    setPronunciation(null);
+    setPronLoading(false);
     clearPhoto();
     resetLines();
     try {
@@ -220,10 +253,13 @@ export function TranslateView({ userId }: { userId: string }) {
         });
         en = (await readJson<TranslateResult>(res, '번역하지 못했습니다')).translated;
       }
+      // 저장 시점에 발음까지 함께 채워 둔다 — 오프라인에서도 발음이 보이도록.
+      const pron = await pronounceOnce(en);
       await addPhrase.mutateAsync({
         trip_id: trip.id,
         source_text: source,
         translated_text: en,
+        pronunciation: pron,
         created_by: userId,
       });
       setSheetOpen(false);
@@ -231,6 +267,22 @@ export function TranslateView({ userId }: { userId: string }) {
       setErrorMsg(e instanceof Error ? e.message : '문장을 저장하지 못했습니다');
     } finally {
       setSavingPhrase(false);
+    }
+  }
+
+  /** 저장·크게보기 등 어디서든 한 문장의 발음을 안전하게 받는다. 실패는 null. */
+  async function pronounceOnce(english: string): Promise<string | null> {
+    try {
+      const res = await fetch('/api/translate/pronounce', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ texts: [english] }),
+      });
+      if (!res.ok) return null;
+      const json = (await res.json()) as { pronunciations?: (string | null)[] };
+      return json.pronunciations?.[0] ?? null;
+    } catch {
+      return null;
     }
   }
 
@@ -392,6 +444,11 @@ export function TranslateView({ userId }: { userId: string }) {
                 <>
                   <p className="whitespace-pre-wrap t-sm text-text-muted">{result.source}</p>
                   <p className="t-result whitespace-pre-wrap text-text">{result.translated}</p>
+                  {textDirection === 'ko-en' && (
+                    <p className="whitespace-pre-wrap t-sm font-semibold text-text-muted">
+                      {pronunciation ?? (pronLoading ? '발음 만드는 중…' : null)}
+                    </p>
+                  )}
                 </>
               )}
               <div className="mt-1 flex gap-2">
@@ -409,7 +466,12 @@ export function TranslateView({ userId }: { userId: string }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setBig(result.translated)}
+                  onClick={() =>
+                    setBig({
+                      text: result.translated,
+                      pronunciation: textDirection === 'ko-en' ? pronunciation : null,
+                    })
+                  }
                   className="t-tap flex flex-1 items-center justify-center gap-2 rounded-button bg-accent t-md font-semibold text-white"
                 >
                   <Maximize2 className="h-5 w-5" strokeWidth={2} />
@@ -476,7 +538,15 @@ export function TranslateView({ userId }: { userId: string }) {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setBig(line.translated)}
+                          onClick={async () => {
+                            // 이미지 번역은 en-ko 가 기본이라 translated 가 한국어인 경우가 많다.
+                            // 그때는 발음이 필요 없다. ko-en 이었으면 영어이므로 발음을 뽑는다.
+                            const pron =
+                              photoDirection === 'ko-en'
+                                ? await pronounceOnce(line.translated)
+                                : null;
+                            setBig({ text: line.translated, pronunciation: pron });
+                          }}
                           aria-label={`${line.translated} 크게 보기`}
                           className="grid h-11 w-11 flex-none place-items-center rounded-button text-text-muted"
                         >
@@ -513,11 +583,20 @@ export function TranslateView({ userId }: { userId: string }) {
             <li key={p.id} className="flex items-center border-b border-hairline last:border-b-0">
               <button
                 type="button"
-                onClick={() => setBig(p.translated_text)}
+                onClick={async () => {
+                  // 저장 시점에 발음이 있으면 그대로, 없으면 지금 한 번 뽑아 채운다.
+                  const pron = p.pronunciation ?? (await pronounceOnce(p.translated_text));
+                  setBig({ text: p.translated_text, pronunciation: pron });
+                }}
                 className="t-tap min-w-0 flex-1 px-4 py-3 text-left"
               >
                 <div className="truncate font-semibold text-text">{p.source_text}</div>
                 <div className="truncate t-xs text-text-muted">{p.translated_text}</div>
+                {p.pronunciation && (
+                  <div className="truncate t-xs font-semibold text-text-muted">
+                    {p.pronunciation}
+                  </div>
+                )}
               </button>
               <button
                 type="button"
@@ -547,14 +626,19 @@ export function TranslateView({ userId }: { userId: string }) {
       {activeLine !== null && lines[activeLine] && (
         <LinePopup
           line={lines[activeLine]}
-          onBig={setBig}
+          onBig={async (text) => {
+            const pron = photoDirection === 'ko-en' ? await pronounceOnce(text) : null;
+            setBig({ text, pronunciation: pron });
+          }}
           onClose={() => setActiveLine(null)}
         />
       )}
 
       <ConfirmSheet {...confirmProps} />
 
-      {big !== null && <BigView text={big} onClose={() => setBig(null)} />}
+      {big !== null && (
+        <BigView text={big.text} pronunciation={big.pronunciation} onClose={() => setBig(null)} />
+      )}
     </div>
   );
 }

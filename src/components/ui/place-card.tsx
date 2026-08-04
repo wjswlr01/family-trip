@@ -1,6 +1,8 @@
 import clsx from 'clsx';
 import { MessageCircle } from 'lucide-react';
-import { CATEGORY_ICON } from '@/components/places/category';
+import { CATEGORY_ICON, CATEGORY_LABEL } from '@/components/places/category';
+import { catColorCss } from '@/lib/map/style';
+import { PlacePhoto } from '@/components/places/place-photo';
 import { AvatarStack } from './avatar-stack';
 
 export type PlaceCategory = 'food' | 'cafe' | 'sight' | 'etc';
@@ -10,7 +12,10 @@ type Member = { nickname: string; color: string; avatarUrl?: string | null };
 type Props = {
   category: PlaceCategory;
   title: string;
-  meta?: string; // "명소 · 서큘러키 · 한국어 가이드 투어"
+  /** 주소. 카테고리 라벨은 이 문자열 앞에 자동으로 붙는다. */
+  address?: string | null;
+  /** Google Places 사진 참조 ("places/{id}/photos/{name}"). 없으면 카테고리 아이콘 fallback. */
+  photoRef?: string | null;
   members?: Member[]; // 코멘트 참여자
   commentCount?: number;
   timeSlot?: string; // "09:00" — 타임라인 사용 시
@@ -20,18 +25,18 @@ type Props = {
 };
 
 /**
- * 플레이스 카드 — 시안 §"플레이스 카드":
- *  - padding 13/14, radius-card(12), border 1px hairline
- *  - 아이콘 타일 56×56, radius-card, bg-hairline
- *  - 제목 16·600 최대 2줄 말줄임, 메타 14·400
- *  - 아바타 스택 22 (sm) — 코멘트 참여자
- *  - 전체 카드가 탭 영역 (최소 높이 76)
- *  - 누름 상태: 배경 divider
+ * 플레이스 카드 — 저장 · 스케줄 리스트에서 함께 쓴다.
+ *
+ * 좌측 타일: 대표 이미지 썸네일 (photoRef). 없으면 카테고리 아이콘 fallback.
+ * 메타 행: `카테고리(볼드·색상) · 주소` — 스케줄 시트의 PlaceRow 와 동일 규칙.
+ *
+ * timeSlot 이 있으면 왼쪽 타일 자리에 시각 라벨을 대신 넣는다 (타임라인 뷰용).
  */
 export function PlaceCard({
   category,
   title,
-  meta,
+  address,
+  photoRef,
   members,
   commentCount,
   timeSlot,
@@ -39,11 +44,11 @@ export function PlaceCard({
   compact = false,
   children,
 }: Props) {
-  const Icon = CATEGORY_ICON[category];
   const clickable = !!onClick;
   // children 에 액션 버튼이 들어오므로 카드 전체를 button 으로 감싸면 버튼이 중첩된다.
   // 대신 아이콘·제목 영역만 탭 타깃으로 만든다.
   const Head = clickable ? 'button' : 'div';
+  const Icon = CATEGORY_ICON[category];
 
   return (
     <div className="flex w-full flex-col gap-2.5 rounded-card border border-hairline bg-card p-3.5 text-left">
@@ -58,6 +63,14 @@ export function PlaceCard({
           <div className="flex w-14 flex-none flex-col items-center gap-1 pt-1">
             <span className="text-label font-semibold text-text">{timeSlot}</span>
           </div>
+        ) : photoRef ? (
+          <PlacePhoto
+            photoRef={photoRef}
+            alt={title}
+            className="h-14 w-14 flex-none rounded-card"
+            widthHint={128}
+            sizes="56px"
+          />
         ) : (
           <div className="grid h-14 w-14 flex-none place-items-center rounded-card bg-hairline text-text">
             <Icon className="h-5 w-5" strokeWidth={1.5} />
@@ -68,9 +81,13 @@ export function PlaceCard({
           <div className="text-body-lg font-semibold leading-snug text-text line-clamp-2">
             {title}
           </div>
-          {meta && (
-            <div className="mt-1 text-body-sm text-text-muted line-clamp-2">{meta}</div>
-          )}
+          <div className="mt-1 text-body-sm text-text-muted line-clamp-2">
+            {/* 카테고리는 지도 필터 칩·스케줄 시트의 PlaceRow 와 같은 굵기·색으로. */}
+            <span className="font-semibold" style={{ color: catColorCss(category) }}>
+              {CATEGORY_LABEL[category]}
+            </span>
+            {address ? ` · ${address}` : ''}
+          </div>
           {(members?.length || commentCount) && !compact && (
             <div className="mt-2 flex items-center gap-2">
               {members && members.length > 0 && <AvatarStack members={members} size="sm" max={3} />}

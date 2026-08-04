@@ -6,16 +6,19 @@ import {
   ChevronDown,
   LoaderCircle,
   MapPinPlus,
+  MessageCircle,
   Pencil,
   StickyNote,
   type LucideIcon,
 } from 'lucide-react';
+import { AvatarStack } from '@/components/ui';
 import { CATEGORY_LABEL } from '@/components/places/category';
 import { MODE_ICON, VEHICLE_ICON } from '@/components/routes/icons';
 import { TransitGuide } from '@/components/routes/transit-guide';
 import { catColorCss, dayColorCss } from '@/lib/map/style';
 import type { DaySegment } from '@/lib/hooks/use-day-routes';
 import type { ItineraryItem } from '@/lib/hooks/use-itinerary';
+import type { CommentSummary } from '@/lib/hooks/use-comments';
 import {
   formatDistance,
   formatDuration,
@@ -41,6 +44,8 @@ type Props = {
   onSnapChange: (snap: SheetSnap) => void;
   items: ItineraryItem[];
   segments: DaySegment[];
+  /** 장소별 코멘트 참여자·수. 카드 하단 아바타 스택으로 표시. */
+  comments?: Map<string, CommentSummary>;
   dayNote: string | undefined;
   loading: boolean;
   editing: boolean;
@@ -63,6 +68,7 @@ export function DaySheet({
   onSnapChange,
   items,
   segments,
+  comments,
   dayNote,
   loading,
   editing,
@@ -189,6 +195,7 @@ export function DaySheet({
                   index={i}
                   dayNo={dayNo}
                   editing={editing}
+                  summary={comments?.get(it.place_id)}
                   onClick={() => select(it, i)}
                 />
                 {segments[i] && <SegmentRow segment={segments[i]} />}
@@ -226,12 +233,14 @@ function PlaceRow({
   index,
   dayNo,
   editing,
+  summary,
   onClick,
 }: {
   item: ItineraryItem;
   index: number;
   dayNo: number;
   editing: boolean;
+  summary: CommentSummary | undefined;
   onClick: () => void;
 }) {
   const place = item.place;
@@ -265,6 +274,20 @@ function PlaceRow({
           <span className="text-caption text-text line-clamp-2">{item.note}</span>
         ) : (
           <span className="text-caption text-text-disabled">메모 추가</span>
+        )}
+        {/* 코멘트 참여자·수 — 카드만 훑어도 누가 한마디 남겼는지 보이도록. */}
+        {summary && (summary.members.length > 0 || summary.count > 0) && (
+          <span className="mt-1 flex items-center gap-1.5">
+            {summary.members.length > 0 && (
+              <AvatarStack members={summary.members} size="sm" max={3} />
+            )}
+            {summary.count > 0 && (
+              <span className="inline-flex items-center gap-0.5 text-micro text-text-muted">
+                <MessageCircle className="h-3 w-3" strokeWidth={1.5} />
+                {summary.count}
+              </span>
+            )}
+          </span>
         )}
       </span>
       {editing && <Pencil className="h-4 w-4 flex-none text-accent" strokeWidth={1.5} />}

@@ -30,7 +30,7 @@ export function NextSchedule() {
         <h2 className="flex-1 text-h3 font-semibold text-text">
           {upcoming ? upcoming.dayLabel : '다음 일정'}
         </h2>
-        <Link href="/itinerary" className="text-body-sm font-semibold text-accent">
+        <Link href="/schedule" className="text-body-sm font-semibold text-accent">
           전체 보기
         </Link>
       </div>
