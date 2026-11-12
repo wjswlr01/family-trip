@@ -1,12 +1,10 @@
 'use client';
 
-import { useState } from 'react';
-import Image from 'next/image';
 import clsx from 'clsx';
 import { CalendarPlus, ChevronRight, Navigation, Pencil, Star, StickyNote } from 'lucide-react';
 import { BottomSheet } from '@/components/ui';
-import { CATEGORY_ICON, CATEGORY_LABEL } from '@/components/places/category';
-import { photoUrl, staticMapUrl } from '@/lib/places/media';
+import { CATEGORY_LABEL } from '@/components/places/category';
+import { PlacePhoto } from '@/components/places/place-photo';
 import type { PlaceCategory } from '@/lib/hooks/use-places';
 import { destinationUrl, MODE_LABEL, type TravelMode } from '@/lib/routes/types';
 
@@ -145,31 +143,17 @@ export function PlaceActionSheet({
   );
 }
 
-/** 대표 사진 썸네일. 사진이 없으면 정적 지도, 그마저 실패하면 카테고리 아이콘. */
+/** 대표 사진 썸네일. 사진이 없으면 정적 지도, 실패하면 카테고리 아이콘 (PlacePhoto). */
 function PlaceThumb({ place }: { place: MapPlace }) {
-  const [failed, setFailed] = useState(false);
-  const Icon = CATEGORY_ICON[place.category];
-  const src = place.photo_ref ? photoUrl(place.photo_ref, 200) : staticMapUrl(place.lat, place.lng);
-
-  if (failed) {
-    return (
-      <div className="grid h-20 w-20 flex-none place-items-center rounded-card bg-hairline text-text-muted">
-        <Icon className="h-6 w-6" strokeWidth={1.5} />
-      </div>
-    );
-  }
-
   return (
-    <div className="relative h-20 w-20 flex-none overflow-hidden rounded-card bg-hairline">
-      <Image
-        src={src}
-        alt={place.name}
-        fill
-        sizes="80px"
-        className="object-cover"
-        unoptimized
-        onError={() => setFailed(true)}
-      />
-    </div>
+    <PlacePhoto
+      photoRef={place.photo_ref}
+      alt={place.name}
+      category={place.category}
+      coords={{ lat: place.lat, lng: place.lng }}
+      className="h-20 w-20 flex-none rounded-card"
+      widthHint={200}
+      sizes="80px"
+    />
   );
 }

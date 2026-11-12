@@ -203,6 +203,31 @@ export async function placeExtras(placeId: string, signal?: AbortSignal): Promis
   };
 }
 
+/**
+ * 사진 이름만 다시 받는다 — 만료된 photo name 을 갈아 끼울 때 (/api/places/photo).
+ * FieldMask 가 photos 하나라 Place Details 중 가장 싼 티어(IDs Only)로 잡힌다.
+ *
+ * 서버에서 부르므로 referer 를 받는다. 브라우저 키라 Referer 가 비면 403 이다 (referer.ts).
+ */
+export async function placePhotoNames(placeId: string, referer: string): Promise<string[]> {
+  const key = requireGoogleMapsKey();
+  const res = await fetch(DETAILS_URL(placeId), {
+    method: 'GET',
+    headers: {
+      'X-Goog-Api-Key': key,
+      'X-Goog-FieldMask': 'photos',
+      Referer: referer,
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error(`place photos failed: ${res.status}`);
+  }
+
+  const body = (await res.json()) as RawPlaceDetails;
+  return readBasics(body).photoNames;
+}
+
 function readBasics(body: RawPlaceDetails): PlaceBasics {
   return {
     photoNames: (body.photos ?? [])

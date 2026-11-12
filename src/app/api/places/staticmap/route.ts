@@ -23,7 +23,7 @@ export async function GET(req: Request) {
   const lng = Number(url.searchParams.get('lng'));
 
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-    return NextResponse.json({ error: 'invalid coordinates' }, { status: 400 });
+    return failure({ error: 'invalid coordinates' }, 400);
   }
 
   const center = `${lat.toFixed(6)},${lng.toFixed(6)}`;
@@ -44,13 +44,13 @@ export async function GET(req: Request) {
       headers: { Referer: callerReferer(req) },
     });
   } catch {
-    return NextResponse.json({ error: 'upstream fetch failed' }, { status: 502 });
+    return failure({ error: 'upstream fetch failed' }, 502);
   }
 
   if (!res.ok) {
-    return NextResponse.json(
+    return failure(
       { error: 'upstream returned error', status: res.status, detail: await res.text() },
-      { status: 502 },
+      502,
     );
   }
 
@@ -62,4 +62,9 @@ export async function GET(req: Request) {
       'Cache-Control': 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=604800',
     },
   });
+}
+
+/** 실패 응답은 캐시하지 않는다 — 키 설정을 고친 뒤 바로 다시 받을 수 있어야 한다. */
+function failure(body: Record<string, unknown>, status: number): Response {
+  return NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 }

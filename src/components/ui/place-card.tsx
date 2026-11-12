@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { MessageCircle } from 'lucide-react';
-import { CATEGORY_ICON, CATEGORY_LABEL } from '@/components/places/category';
+import { CATEGORY_LABEL } from '@/components/places/category';
 import { catColorCss } from '@/lib/map/style';
 import { PlacePhoto } from '@/components/places/place-photo';
 import { AvatarStack } from './avatar-stack';
@@ -27,7 +27,7 @@ type Props = {
 /**
  * 플레이스 카드 — 저장 · 스케줄 리스트에서 함께 쓴다.
  *
- * 좌측 타일: 대표 이미지 썸네일 (photoRef). 없으면 카테고리 아이콘 fallback.
+ * 좌측 타일: 대표 이미지 썸네일 (photoRef). 없거나 깨지면 카테고리 아이콘 fallback.
  * 메타 행: `카테고리(볼드·색상) · 주소` — 스케줄 시트의 PlaceRow 와 동일 규칙.
  *
  * timeSlot 이 있으면 왼쪽 타일 자리에 시각 라벨을 대신 넣는다 (타임라인 뷰용).
@@ -48,7 +48,6 @@ export function PlaceCard({
   // children 에 액션 버튼이 들어오므로 카드 전체를 button 으로 감싸면 버튼이 중첩된다.
   // 대신 아이콘·제목 영역만 탭 타깃으로 만든다.
   const Head = clickable ? 'button' : 'div';
-  const Icon = CATEGORY_ICON[category];
 
   return (
     <div className="flex w-full flex-col gap-2.5 rounded-card border border-hairline bg-card p-3.5 text-left">
@@ -63,18 +62,16 @@ export function PlaceCard({
           <div className="flex w-14 flex-none flex-col items-center gap-1 pt-1">
             <span className="text-label font-semibold text-text">{timeSlot}</span>
           </div>
-        ) : photoRef ? (
+        ) : (
           <PlacePhoto
-            photoRef={photoRef}
+            photoRef={photoRef ?? null}
             alt={title}
+            category={category}
             className="h-14 w-14 flex-none rounded-card"
             widthHint={128}
             sizes="56px"
+            iconClassName="h-5 w-5 text-text"
           />
-        ) : (
-          <div className="grid h-14 w-14 flex-none place-items-center rounded-card bg-hairline text-text">
-            <Icon className="h-5 w-5" strokeWidth={1.5} />
-          </div>
         )}
 
         <div className="min-w-0 flex-1 flex-col gap-1">

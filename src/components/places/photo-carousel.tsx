@@ -1,11 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import Image from 'next/image';
 import clsx from 'clsx';
 import type { PlaceCategory } from '@/lib/hooks/use-places';
-import { photoUrl, staticMapUrl } from '@/lib/places/media';
-import { CATEGORY_ICON } from './category';
+import { PlacePhoto } from './place-photo';
 
 type Props = {
   photoRefs: string[];
@@ -19,35 +17,23 @@ type Props = {
  * 가로 스와이프 사진 캐러셀.
  * 구글에 사진이 없는 장소(자연보호구역 등)는 정적 지도로 대신하고,
  * 그마저 실패하면(키에 Maps Static API 미허용) 카테고리 아이콘으로 되돌아간다.
+ * 사진 한 장이 깨지면 그 칸만 카테고리 아이콘이 된다 (PlacePhoto).
  */
 export function PhotoCarousel({ photoRefs, alt, category, coords }: Props) {
   const [index, setIndex] = useState(0);
-  const [mapFailed, setMapFailed] = useState(false);
-  const Icon = CATEGORY_ICON[category];
 
   if (photoRefs.length === 0) {
-    if (coords && !mapFailed) {
-      return (
-        <div className="relative aspect-4/3 w-full bg-hairline">
-          <Image
-            src={staticMapUrl(coords.lat, coords.lng)}
-            alt={`${alt} 위치 지도`}
-            fill
-            sizes="480px"
-            className="object-cover"
-            unoptimized
-            onError={() => setMapFailed(true)}
-          />
-          <span className="absolute bottom-2 left-2 rounded-badge bg-card/90 px-2 py-1 text-caption text-text-muted">
-            등록된 사진이 없어 지도로 대신 보여드려요
-          </span>
-        </div>
-      );
-    }
     return (
-      <div className="grid aspect-4/3 w-full place-items-center bg-hairline text-text-muted">
-        <Icon className="h-10 w-10" strokeWidth={1.5} />
-      </div>
+      <PlacePhoto
+        photoRef={null}
+        alt={`${alt} 위치 지도`}
+        category={category}
+        coords={coords}
+        mapCaption="등록된 사진이 없어 지도로 대신 보여드려요"
+        className="aspect-4/3 w-full"
+        sizes="480px"
+        iconClassName="h-10 w-10"
+      />
     );
   }
 
@@ -62,17 +48,17 @@ export function PhotoCarousel({ photoRefs, alt, category, coords }: Props) {
         }}
       >
         {photoRefs.map((ref, i) => (
-          <div key={ref} className="relative h-full w-full flex-none snap-center bg-hairline">
-            <Image
-              src={photoUrl(ref, 800)}
-              alt={photoRefs.length > 1 ? `${alt} 사진 ${i + 1}` : alt}
-              fill
-              sizes="480px"
-              priority={i === 0}
-              className="object-cover"
-              unoptimized
-            />
-          </div>
+          <PlacePhoto
+            key={ref}
+            photoRef={ref}
+            alt={photoRefs.length > 1 ? `${alt} 사진 ${i + 1}` : alt}
+            category={category}
+            className="h-full w-full flex-none snap-center"
+            widthHint={800}
+            sizes="480px"
+            priority={i === 0}
+            iconClassName="h-10 w-10"
+          />
         ))}
       </div>
 
