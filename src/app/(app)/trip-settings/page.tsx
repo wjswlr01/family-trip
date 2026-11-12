@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, ChevronRight, HardDrive } from 'lucide-react';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { DayMembersSection } from './day-members-section';
 import { MemberCountRow } from './member-count-row';
@@ -35,6 +35,15 @@ export default async function TripSettingsPage() {
         <MemberCountRow />
         <DayMembersSection />
         <p className="text-body-sm text-text-muted">환율은 예산 화면에서 바꿉니다.</p>
+        {/* 앨범 원본이 저장되는 소유자 드라이브. 소유자가 한 번만 승인하면 된다. */}
+        <Link
+          href="/admin/drive-connect"
+          className="flex h-13 items-center gap-2 rounded-button border border-hairline bg-card px-4 text-body font-semibold text-text"
+        >
+          <HardDrive className="h-5 w-5 text-text-muted" strokeWidth={1.5} />
+          <span className="flex-1">앨범 드라이브 연결 (소유자)</span>
+          <ChevronRight className="h-5 w-5 text-text-muted" strokeWidth={1.5} />
+        </Link>
       </div>
     </div>
   );

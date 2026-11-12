@@ -1,18 +1,9 @@
 import { redirect } from 'next/navigation';
-import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { PrepView } from './prep-view';
 
-export default async function PrepPage() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect('/login');
-
-  const { data: members } = await supabase
-    .from('profiles')
-    .select('id, nickname, color, avatar_url')
-    .order('created_at', { ascending: true });
-
-  return <PrepView userId={user.id} members={members ?? []} />;
+/**
+ * 준비 탭은 앨범 탭으로 바뀌었다. 준비물 · 여행 정보는 홈 맨 아래에 있다.
+ * 예전 링크·홈 화면 바로가기로 들어와도 길을 잃지 않게 홈으로 보낸다.
+ */
+export default function PrepPage() {
+  redirect('/home');
 }

@@ -2,17 +2,18 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, ClipboardList, CalendarClock, Bookmark, type LucideIcon } from 'lucide-react';
+import { Home, Images, CalendarClock, Bookmark, type LucideIcon } from 'lucide-react';
 import clsx from 'clsx';
 
 type Tab = { href: string; label: string; Icon: LucideIcon };
 
 // "스케줄" 은 지도 + Day 별 리스트 통합 화면 (구 /map).
-// "준비" 는 준비물 · 여행 정보 (신규 /prep).
+// "앨범" 은 Day 별 가족 사진 (소유자 구글 드라이브에 원본 저장).
+// 준비물 · 여행 정보는 홈 맨 아래로 옮겼다 (/prep 은 /home 으로 리다이렉트).
 // 4탭 고정 — 5번째 탭 절대 추가 금지.
 const TABS: Tab[] = [
   { href: '/home', label: '홈', Icon: Home },
-  { href: '/prep', label: '준비', Icon: ClipboardList },
+  { href: '/album', label: '앨범', Icon: Images },
   { href: '/schedule', label: '스케줄', Icon: CalendarClock },
   { href: '/saved', label: '저장', Icon: Bookmark },
 ];

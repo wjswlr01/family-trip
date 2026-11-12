@@ -3,6 +3,7 @@ import { BookingsSection } from './bookings-section';
 import { BudgetSection } from './budget-section';
 import { FamilyRow, type FamilyMember } from './family-row';
 import { NextSchedule } from './next-schedule';
+import { PrepSections } from './prep-sections';
 import { TripCover } from './trip-cover';
 
 export default async function HomePage() {
@@ -23,6 +24,7 @@ export default async function HomePage() {
       <NextSchedule />
       <BookingsSection userId={user!.id} />
       <BudgetSection />
+      <PrepSections userId={user!.id} members={(members ?? []) as FamilyMember[]} />
     </div>
   );
 }
