@@ -15,7 +15,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client';
  *  3) 가족 6명 규모라 다섯 번 조회해 30건으로 자르는 비용이 무의미하게 작다.
  *     이 규모를 넘어서면 그때 트리거로 activity 테이블을 채우면 된다 (이 훅만 갈아끼운다).
  */
-export type ActivityKind = 'comment' | 'place' | 'itinerary' | 'wishlist' | 'booking';
+export type ActivityKind = 'comment' | 'place' | 'itinerary' | 'wishlist' | 'booking' | 'album';
 
 type Actor = { nickname: string; color: string; avatar_url: string | null };
 
@@ -30,11 +30,22 @@ export type ActivityItem = {
   target: string;
   /** 탭했을 때 갈 화면. */
   href: string;
+  /** album: 한 줄로 묶인 사진 수와 그 Day. */
+  count?: number;
+  dayNo?: number;
 };
 
 /** 한 종류가 알림을 다 차지하지 않도록 각각 이만큼만 받아 합친다. */
 const PER_TABLE = 30;
 export const ACTIVITY_LIMIT = 30;
+
+/**
+ * 사진은 한 번에 수십 장씩 올라와 묶으면 몇 줄로 줄어든다. 묶기 전 행을 넉넉히 받는다.
+ * 같은 사람이 같은 Day 에 이 간격 안으로 잇달아 올린 것은 한 줄로 묶는다 —
+ * 오늘 12장, 내일 3장을 "15장" 한 줄로 합치지 않게 간격을 둔다.
+ */
+const ALBUM_ROWS = 300;
+const ALBUM_GROUP_GAP_MS = 30 * 60 * 1000;
 
 export function useActivity(tripId: string | null | undefined) {
   return useQuery<ActivityItem[]>({
@@ -44,7 +55,7 @@ export function useActivity(tripId: string | null | undefined) {
       const supabase = createSupabaseBrowserClient();
       const actor = 'actor:profiles (nickname, color, avatar_url)';
 
-      const [comments, places, items, wishlist, bookings] = await Promise.all([
+      const [comments, places, items, wishlist, bookings, album] = await Promise.all([
         // comments·place_wishlist 에는 trip_id 가 없어 places 를 inner join 해 여행으로 좁힌다.
         supabase
           .from('comments')
@@ -76,11 +87,20 @@ export function useActivity(tripId: string | null | undefined) {
           .eq('trip_id', tripId)
           .order('created_at', { ascending: false })
           .limit(PER_TABLE),
+        supabase
+          .from('album_photos')
+          .select(`id, created_at, uploaded_by, day_no, ${actor}!album_photos_uploaded_by_fkey`)
+          .eq('trip_id', tripId)
+          .order('created_at', { ascending: false })
+          .limit(ALBUM_ROWS),
       ]);
 
       for (const r of [comments, places, items, wishlist, bookings]) {
         if (r.error) throw r.error;
       }
+      // 앨범은 나중에 붙은 표라(0020) 마이그레이션 전이면 없다. 그것 때문에 알림 전체를
+      // 비우지 않는다.
+      if (album.error) console.warn('[activity] album_photos:', album.error.message);
 
       type Row = {
         id: string;
@@ -136,6 +156,7 @@ export function useActivity(tripId: string | null | undefined) {
           target: r.place?.name ?? '장소',
           href: `/places/${r.place_id}`,
         })),
+        ...groupAlbum(album.error ? [] : ((album.data ?? []) as unknown as AlbumRow[])),
         ...rows(bookings).map((r) => ({
           key: `booking:${r.id}`,
           kind: 'booking' as const,
@@ -152,6 +173,46 @@ export function useActivity(tripId: string | null | undefined) {
       return merged.slice(0, ACTIVITY_LIMIT);
     },
   });
+}
+
+type AlbumRow = {
+  id: string;
+  created_at: string;
+  uploaded_by: string;
+  day_no: number;
+  actor: Actor | null;
+};
+
+/** 최신순 사진 행을 "같은 사람 · 같은 Day · 잇달아" 단위로 묶는다. 묶음 시각은 가장 최근 장. */
+function groupAlbum(list: AlbumRow[]): ActivityItem[] {
+  const out: ActivityItem[] = [];
+  let prev: AlbumRow | null = null;
+  for (const r of list) {
+    const last = out[out.length - 1];
+    const continues =
+      last &&
+      prev &&
+      prev.uploaded_by === r.uploaded_by &&
+      prev.day_no === r.day_no &&
+      Date.parse(prev.created_at) - Date.parse(r.created_at) <= ALBUM_GROUP_GAP_MS;
+    if (continues) {
+      last.count = (last.count ?? 1) + 1;
+    } else {
+      out.push({
+        key: `album:${r.id}`,
+        kind: 'album',
+        created_at: r.created_at,
+        actor: r.actor ?? null,
+        actorId: r.uploaded_by,
+        target: `Day ${r.day_no}`,
+        href: `/album?day=${r.day_no}`,
+        count: 1,
+        dayNo: r.day_no,
+      });
+    }
+    prev = r;
+  }
+  return out;
 }
 
 /** 을/를 — 받침이 있으면 "을". 한글이 아니면(영문 상호) 받침 없는 쪽으로 읽는다. */
@@ -176,6 +237,8 @@ export function activityText(item: ActivityItem): string {
       return `${t} 에 먹을것을 추가했어요`;
     case 'booking':
       return `${t} 예약을 등록했어요`;
+    case 'album':
+      return `Day ${item.dayNo}에 사진 ${item.count ?? 1}장을 올렸어요`;
   }
 }
 

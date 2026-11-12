@@ -99,6 +99,46 @@ cp .env.example .env.local
    - **Translate 서버용** *(Phase 7)*: API 제한사항 → Cloud Translation API 만 → `GOOGLE_TRANSLATE_API_KEY`
    - **Vision 서버용** *(Phase 7)*: API 제한사항 → Cloud Vision API 만 → `GOOGLE_VISION_API_KEY`
 
+### 3-1) Google Drive (앨범)
+앨범 사진 원본은 **소유자 1명의 구글 드라이브**에 저장된다. 가족은 구글 로그인을 하지 않는다 —
+소유자가 한 번 승인한 권한(refresh token)으로 서버가 업로드 세션을 만들고, 브라우저가 원본을
+드라이브로 직접 올린다 (파일이 Vercel 을 거치지 않아 4.5MB 요청 제한과 무관하다).
+권한 범위는 **`drive.file`** 하나 — 이 앱이 만든 폴더·파일에만 접근하고 소유자의 다른 파일은 못 본다.
+
+1. 위 3) 과 같은 GCP 프로젝트에서 **API 및 서비스 → 라이브러리 → Google Drive API → 사용**
+2. **OAuth 동의 화면** (콘솔 메뉴 이름은 *Google 인증 플랫폼* 일 수 있다)
+   - 사용자 유형: **외부** (개인 Gmail 은 외부만 가능)
+   - 앱 이름 · 사용자 지원 이메일 · 개발자 연락처 입력
+   - **데이터 액세스(범위)** → 범위 추가 → `https://www.googleapis.com/auth/drive.file`
+     (`drive.file` 은 민감하지 않은 범위라 게시할 때 구글 검증 심사가 필요 없다)
+3. ⚠️ **게시 상태를 "프로덕션" 으로 바꾼다 — 반드시.**
+   - **대상(Audience)** 메뉴 → 게시 상태 **"테스트"** 옆 **[앱 게시]** → 확인
+   - 상태가 **"프로덕션 단계"** 로 바뀐 것을 확인한다.
+   - **"테스트" 상태에서 받은 refresh token 은 7일 뒤 만료된다.** 그러면 일주일쯤 지나 업로드가
+     "드라이브 연결이 끊겼어요" 로 전부 멈춘다. 테스트 상태로 이미 승인했다면, 게시한 **뒤에**
+     아래 5번을 다시 해서 새 토큰으로 바꿔 넣는다.
+4. **클라이언트 → 클라이언트 만들기 → 웹 애플리케이션**
+   - **승인된 리디렉션 URI** 에 둘 다 추가 (글자 하나까지 같아야 한다):
+     - `http://localhost:3000/api/admin/drive-connect/callback`
+     - `https://<vercel-도메인>/api/admin/drive-connect/callback`
+   - 승인된 JavaScript 원본은 비워 둔다 (브라우저에서 구글 로그인을 하지 않는다).
+   - 발급된 값 → `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` **(서버 전용)**
+5. **소유자 1회 승인**
+   1. 4번 두 값을 `.env.local` 과 Vercel 에 넣고 서버를 다시 시작(재배포)한다.
+   2. 앱에 로그인 → **마이페이지 → 여행 설정 → 앨범 드라이브 연결 (소유자)**
+      (`/admin/drive-connect`). 화면의 리디렉션 URI 가 4번에 등록한 값과 같은지 확인.
+   3. **[구글 드라이브 연결하기]** → **소유자 구글 계정**으로 로그인 → 드라이브 항목 체크 → 허용
+   4. 완료 화면에 `GOOGLE_DRIVE_REFRESH_TOKEN=…` 한 줄이 **한 번만** 표시된다. 복사해서
+      `.env.local` 과 Vercel 에 넣고 다시 시작(Redeploy) 한다. 토큰은 DB·로그 어디에도 저장되지
+      않는다 — 잃어버렸으면 이 절차를 다시 하면 된다 (새 토큰을 넣으면 예전 것은 쓰지 않는다).
+   - 로컬과 배포가 같은 클라이언트를 쓰므로 토큰 하나를 양쪽에 넣으면 된다. 승인은 어느 쪽에서 해도 된다.
+6. 첫 업로드 때 소유자 드라이브에 `시드니 가족여행/Day 0 (12.23)` … `Day 9 (01.01)` 폴더가
+   생기고, 폴더 id 는 `album_folders` 에 남아 재사용된다. **이 폴더들을 지우지 말 것** —
+   지웠다면 Supabase 에서 `album_folders` 행을 지우면 다음 업로드 때 새로 만든다.
+   이름을 바꾸거나 다른 폴더로 옮기는 것은 괜찮다.
+7. 원본을 그대로 올리므로 드라이브 용량(무료 15GB, Gmail·포토와 공유) 을 확인해 둔다.
+   앨범에서 지운 사진은 드라이브 **휴지통**으로 가서 30일 동안 되살릴 수 있다.
+
 ### 4) 초대 코드
 `INVITE_CODE` 를 가족끼리만 아는 문자열로 정한다. 가입 페이지에서 이 값이 서버 라우트에서 상수 시간 비교되며, 일치할 때만 계정이 생성된다.
 
@@ -144,10 +184,14 @@ Phase 5 홈 탭 조립 단계에서 이 trip 이 존재한다고 가정한다.
 | `GOOGLE_TRANSLATE_API_KEY` | Google Cloud Console → Credentials + Translation API 활성화 | Phase 7 사용 시 |
 | `GOOGLE_VISION_API_KEY` | Google Cloud Console → Credentials + Vision API 활성화 | Phase 7 사용 시 |
 | `ANTHROPIC_API_KEY` | [Anthropic Console](https://console.anthropic.com/) → API Keys | 사진 요약 사용 시 |
+| `GOOGLE_OAUTH_CLIENT_ID` | Google Cloud Console → OAuth 클라이언트 (웹 애플리케이션) → **클라이언트 ID** | 앨범 사용 시 |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | 같은 클라이언트 → **클라이언트 보안 비밀번호** (분실 시 새로 추가) | 앨범 사용 시 |
+| `GOOGLE_DRIVE_REFRESH_TOKEN` | 앱의 `/admin/drive-connect` 에서 소유자가 다시 승인 → 완료 화면에 1회 표시 | 앨범 사용 시 |
 
 Google 키 4개와 `ANTHROPIC_API_KEY` 는 없어도 앱은 뜹니다. 해당 기능(Places/Routes/Translate/
 Vision) 을 실행하는 순간 `[env] '<KEY_NAME>' 가 설정되지 않았습니다.` 에러가 발생합니다.
 사진 요약만은 키가 없으면 에러 대신 요약 카드가 그냥 나오지 않습니다 (줄별 번역은 그대로 동작).
+드라이브 3개가 없으면 앨범 업로드만 "드라이브가 아직 연결되지 않았어요" 로 멈추고 나머지는 그대로 돕니다.
 
 ### 파일을 만드는 명령
 ```bash
@@ -217,6 +261,9 @@ Production · Preview · Development 세 환경에 모두 체크한다 (Preview 
 
 *(Phase 7 번역 기능을 켤 때 `GOOGLE_TRANSLATE_API_KEY`, `GOOGLE_VISION_API_KEY` 2개를 추가한다.)*
 
+*(앨범을 켤 때 `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN`
+3개를 **서버 전용**으로 추가한다 — 절차는 위 "3-1) Google Drive (앨범)". 토큰을 넣은 뒤 Redeploy.)*
+
 ### 4) 데이터베이스 마이그레이션 적용
 Vercel 은 DB 를 건드리지 않는다. Supabase SQL Editor 에서 `supabase/migrations/` 를 **번호 순서대로** Run 한다
 (이미 초기 설정에서 적용했다면 아직 안 돌린 번호만). 전부 여러 번 실행해도 안전하다.
@@ -231,7 +278,8 @@ Vercel 은 DB 를 건드리지 않는다. Supabase SQL Editor 에서 `supabase/m
      **사진도 한 장도 뜨지 않는다** — 프록시가 이 도메인을 Referer 로 보내기 때문이다.
 3. 스모크 테스트 — 실제 배포 도메인에서 한 번씩 눌러 본다:
    초대 코드로 가입 → 로그인 → 저장 탭에서 장소 검색·저장 → 일정 배치 →
-   지도 탭 경로선 → 장소 상세 진입(사진·영업시간) → 코멘트 작성·삭제
+   지도 탭 경로선 → 장소 상세 진입(사진·영업시간) → 코멘트 작성·삭제 →
+   앨범 탭에서 사진 여러 장 올리기(아이폰 HEIC 포함) → 뷰어 · 원본 다운로드 → 내 사진 삭제
 4. 잘못된 키를 넣었으면 값 수정 후 **Redeploy** 해야 반영된다 (`NEXT_PUBLIC_*` 은 빌드 타임에 박힌다).
 
 ---
