@@ -3,10 +3,16 @@ import { updateSession } from '@/lib/supabase/middleware';
 
 const PUBLIC_PATHS = ['/login', '/signup'];
 const PUBLIC_API_PREFIXES = ['/api/signup'];
+// 로그인 여부와 무관하게 누구나 여는 문서. PUBLIC_PATHS 와 달리 로그인한 사용자를
+// 홈으로 돌려보내지 않고 프로필 게이트도 거치지 않는다.
+// /privacy — 구글 OAuth 동의 화면에 등록하는 개인정보처리방침 (외부에서 열려야 한다).
+const OPEN_PATHS = ['/privacy'];
 
 export async function proxy(request: NextRequest) {
   const { response, user, supabase } = await updateSession(request);
   const { pathname } = request.nextUrl;
+
+  if (OPEN_PATHS.includes(pathname)) return response;
 
   const isPublicPage = PUBLIC_PATHS.includes(pathname);
   const isPublicApi = PUBLIC_API_PREFIXES.some((p) => pathname.startsWith(p));
