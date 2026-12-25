@@ -59,6 +59,16 @@ export function useDeleteAlbumPhoto() {
   });
 }
 
+/** 사진 한 장을 다른 Day 로. 여러 장은 화면이 몇 장씩 나눠 부른다. */
+export async function moveAlbumPhoto(id: string, dayNo: number): Promise<void> {
+  const res = await fetch(`/api/album/photos/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ dayNo }),
+  });
+  if (!res.ok) throw new Error(await albumErrorMessage(res, '날짜를 옮기지 못했어요'));
+}
+
 /** 썸네일 프록시. retry 는 "처리 중" 재시도 때 브라우저가 실패 응답을 재사용하지 않게 붙인다. */
 export function albumThumbUrl(id: string, size: 'grid' | 'view', retry = 0): string {
   return `/api/album/thumb?id=${encodeURIComponent(id)}&size=${size}${retry ? `&r=${retry}` : ''}`;
@@ -66,6 +76,11 @@ export function albumThumbUrl(id: string, size: 'grid' | 'view', retry = 0): str
 
 export function albumDownloadUrl(id: string): string {
   return `/api/album/download?id=${encodeURIComponent(id)}`;
+}
+
+/** 뷰어의 동영상 재생용 — 첨부가 아니라 바로 재생, 구간 요청 지원. */
+export function albumPlayUrl(id: string): string {
+  return `/api/album/download?id=${encodeURIComponent(id)}&inline=1`;
 }
 
 /** /api/album/* 실패 응답을 화면 문구로. */
@@ -77,7 +92,9 @@ export async function albumErrorMessage(res: Response, fallback: string): Promis
     case 'drive_reconnect_required':
       return '드라이브 연결이 끊겼어요. 소유자가 다시 연결해야 해요.';
     case 'not_a_photo':
-      return body.reason ?? '사진 파일만 올릴 수 있어요';
+      return body.reason ?? '사진·동영상 파일만 올릴 수 있어요';
+    case 'drive_file_missing':
+      return '드라이브에서 파일을 찾지 못했어요';
     case 'not_owner':
       return '내가 올린 사진만 지울 수 있어요';
     default:

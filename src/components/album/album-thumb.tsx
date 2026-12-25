@@ -6,8 +6,11 @@ import clsx from 'clsx';
 import { ImageOff, Loader2 } from 'lucide-react';
 import { albumThumbUrl } from '@/lib/hooks/use-album';
 
-/** 업로드 직후엔 드라이브가 썸네일을 아직 안 만들었다. 이 간격으로 몇 번 더 받아 본다. */
-const RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 15_000, 30_000];
+/**
+ * 업로드 직후엔 드라이브가 썸네일을 아직 안 만들었다. 이 간격으로 몇 번 더 받아 본다.
+ * 동영상은 몇 분 걸리기도 해서 뒤쪽 간격을 길게 둔다.
+ */
+const RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 15_000, 30_000, 60_000, 120_000];
 
 type Props = {
   photoId: string;

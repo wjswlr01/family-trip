@@ -45,7 +45,9 @@ export async function POST(req: Request) {
       ensureDayFolder(trip, body.dayNo),
     ]);
     if (file.trashed || !file.parents?.includes(folderId)) return fail(400, 'file_not_in_album');
-    if (!file.mimeType.startsWith('image/')) return fail(415, 'not_a_photo');
+    if (!file.mimeType.startsWith('image/') && !file.mimeType.startsWith('video/')) {
+      return fail(415, 'not_a_photo');
+    }
 
     const { data, error } = await auth.supabase
       .from('album_photos')

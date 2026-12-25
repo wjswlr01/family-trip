@@ -144,6 +144,26 @@ export async function trashFile(fileId: string): Promise<void> {
 }
 
 /**
+ * 다른 폴더로 옮긴다. 이미 그 폴더에 있으면 아무것도 하지 않는다
+ * (드라이브 화면에서 손으로 먼저 옮겨 둔 경우).
+ */
+export async function moveFile(fileId: string, toFolderId: string): Promise<void> {
+  const file = await getFile(fileId, 'id,parents');
+  const parents = file.parents ?? [];
+  if (parents.length === 1 && parents[0] === toFolderId) return;
+  const qs = new URLSearchParams({ addParents: toFolderId, fields: 'id' });
+  const remove = parents.filter((p) => p !== toFolderId);
+  if (remove.length > 0) qs.set('removeParents', remove.join(','));
+  const res = await driveFetch(`${API}/files/${encodeURIComponent(fileId)}?${qs.toString()}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  });
+  if (!res.ok) throw new DriveApiError(res.status, await res.text());
+  await res.body?.cancel();
+}
+
+/**
  * resumable upload 세션을 만들고 업로드 URL 을 돌려준다.
  * 브라우저가 이 URL 로 파일을 직접 PUT 한다 — 파일이 우리 서버(Vercel 4.5MB 제한)를
  * 거치지 않는다. Origin 을 넘겨야 드라이브가 그 출처의 CORS 를 허용한다.
@@ -173,8 +193,12 @@ export async function createUploadSession(input: {
 }
 
 /** 원본 바이트. 스트리밍이라 Vercel 응답 크기 제한에 걸리지 않는다. */
-export async function downloadFile(fileId: string): Promise<Response> {
-  return driveFetch(`${API}/files/${encodeURIComponent(fileId)}?alt=media`);
+export async function downloadFile(fileId: string, range?: string | null): Promise<Response> {
+  return driveFetch(
+    `${API}/files/${encodeURIComponent(fileId)}?alt=media`,
+    // 동영상 재생은 브라우저가 구간(Range) 으로 나눠 받는다 — 그대로 드라이브에 넘긴다.
+    range ? { headers: { Range: range } } : {},
+  );
 }
 
 // -------- 썸네일 --------

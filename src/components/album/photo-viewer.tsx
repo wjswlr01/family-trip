@@ -2,9 +2,10 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { Download, Trash2, X } from 'lucide-react';
+import { CalendarDays, Download, Play, Trash2, X } from 'lucide-react';
 import { Avatar } from '@/components/ui';
-import { albumDownloadUrl, type AlbumPhoto } from '@/lib/hooks/use-album';
+import { isVideoMime } from '@/lib/album/files';
+import { albumDownloadUrl, albumPlayUrl, albumThumbUrl, type AlbumPhoto } from '@/lib/hooks/use-album';
 import { AlbumThumb } from './album-thumb';
 import { Zoomable } from './zoomable';
 
@@ -15,6 +16,8 @@ type Props = {
   onClose: () => void;
   /** 본인 사진일 때만 불린다. 확인(ConfirmSheet) 은 부르는 쪽이 받는다. */
   onDelete: (photo: AlbumPhoto) => void;
+  /** 다른 Day 로 옮기기 — 가족 누구나. 날짜 고르기는 부르는 쪽이 띄운다. */
+  onMove: (photo: AlbumPhoto) => void;
   /** 삭제 실패 등 — 뷰어가 화면을 덮고 있으니 뷰어 안에 띄운다. */
   error?: string | null;
 };
@@ -26,10 +29,12 @@ type Props = {
  * 보일 수 있고 수 MB 라 넘길 때마다 받기엔 무겁다. 원본은 [원본 다운로드] 로만.
  * 지금 장과 양옆 한 장씩만 받는다 — 하루치 수십 장을 한 번에 받지 않게.
  */
-export function PhotoViewer({ photos, startIndex, myId, onClose, onDelete, error }: Props) {
+export function PhotoViewer({ photos, startIndex, myId, onClose, onDelete, onMove, error }: Props) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(startIndex);
   const [zoomed, setZoomed] = useState(false);
+  // 재생 버튼을 누른 동영상. 다른 장으로 넘기면 id 가 달라져 저절로 멈춘다.
+  const [playingId, setPlayingId] = useState<string | null>(null);
 
   const photo = photos[Math.min(index, photos.length - 1)];
 
@@ -96,11 +101,34 @@ export function PhotoViewer({ photos, startIndex, myId, onClose, onDelete, error
       >
         {photos.map((p, i) => (
           <div key={p.id} className="h-full w-full flex-none snap-center snap-always">
-            {Math.abs(i - index) <= 1 ? (
+            {Math.abs(i - index) > 1 ? null : !isVideoMime(p.mime_type) ? (
               <Zoomable onZoomedChange={setZoomed}>
                 <AlbumThumb photoId={p.id} size="view" alt={p.file_name} fit="contain" dark className="h-full w-full" />
               </Zoomable>
-            ) : null}
+            ) : playingId === p.id && i === index ? (
+              <video
+                src={albumPlayUrl(p.id)}
+                poster={albumThumbUrl(p.id, 'view')}
+                controls
+                autoPlay
+                playsInline
+                className="h-full w-full bg-contrast object-contain"
+              />
+            ) : (
+              <div className="relative h-full w-full">
+                <AlbumThumb photoId={p.id} size="view" alt={p.file_name} fit="contain" dark className="h-full w-full" />
+                <button
+                  type="button"
+                  onClick={() => setPlayingId(p.id)}
+                  aria-label="동영상 재생"
+                  className="absolute inset-0 grid place-items-center"
+                >
+                  <span className="grid h-16 w-16 place-items-center rounded-pill bg-contrast/60 text-white">
+                    <Play className="h-7 w-7" strokeWidth={1.75} fill="currentColor" />
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -121,6 +149,14 @@ export function PhotoViewer({ photos, startIndex, myId, onClose, onDelete, error
           <div className="truncate text-body-sm font-semibold">{photo.uploader?.nickname ?? '알 수 없음'}</div>
           <div className="text-caption tabular text-white/70">{uploadedAt(photo.created_at)}</div>
         </div>
+        <button
+          type="button"
+          onClick={() => onMove(photo)}
+          aria-label="날짜 옮기기"
+          className="grid h-11 w-11 flex-none place-items-center rounded-button text-white/85"
+        >
+          <CalendarDays className="h-5 w-5" strokeWidth={1.5} />
+        </button>
         {mine && (
           <button
             type="button"
@@ -137,7 +173,7 @@ export function PhotoViewer({ photos, startIndex, myId, onClose, onDelete, error
           className="flex h-11 flex-none items-center gap-1.5 rounded-button bg-white/15 px-3.5 text-body-sm font-semibold"
         >
           <Download className="h-4 w-4" strokeWidth={1.75} />
-          원본 다운로드
+          원본
         </a>
       </div>
     </div>

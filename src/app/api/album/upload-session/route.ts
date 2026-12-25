@@ -34,7 +34,7 @@ export async function POST(req: Request) {
   const fileName = typeof body.fileName === 'string' ? body.fileName.trim().slice(0, 255) : '';
   if (!fileName) return fail(400, 'invalid_file_name');
 
-  // 클라이언트도 같은 판정을 하지만, 동영상은 서버에서 한 번 더 막는다.
+  // 클라이언트도 같은 판정을 하지만 서버에서 한 번 더 본다 (형식·크기).
   const check = checkPhoto(
     fileName,
     typeof body.mimeType === 'string' ? body.mimeType : '',
