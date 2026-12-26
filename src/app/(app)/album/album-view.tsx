@@ -3,12 +3,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { CalendarDays, Check, ImagePlus, Play } from 'lucide-react';
+import { CalendarDays, Check, Download, ImagePlus, Play } from 'lucide-react';
 import { BottomSheet, ConfirmSheet, DayChip, useConfirmSheet } from '@/components/ui';
 import { AlbumThumb } from '@/components/album/album-thumb';
 import { PhotoViewer } from '@/components/album/photo-viewer';
 import { UploadPanel } from '@/components/album/upload-panel';
 import { ALBUM_ACCEPT, isVideoMime } from '@/lib/album/files';
+import {
+  MAX_SHARE_BYTES,
+  MAX_SHARE_COUNT,
+  canShareFiles,
+  downloadDirect,
+  fetchAlbumFiles,
+  shareFiles,
+  totalBytes,
+} from '@/lib/album/save';
 import { tripDateRange, tripDays, useCurrentTrip, type Trip } from '@/lib/hooks/use-current-trip';
 import {
   albumKey,
@@ -45,6 +54,9 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
   // 날짜를 고르는 시트에 올라온 사진 id 들. null 이면 닫힘.
   const [moveIds, setMoveIds] = useState<string[] | null>(null);
   const [moving, setMoving] = useState<{ done: number; total: number } | null>(null);
+  // 여러 장 저장 — 원본을 받는 동안의 진행, 다 받은 파일(공유 시트는 한 번 더 눌러야 뜬다).
+  const [fetching, setFetching] = useState<{ done: number; total: number } | null>(null);
+  const [readyFiles, setReadyFiles] = useState<File[] | null>(null);
 
   const qc = useQueryClient();
   const photosQ = useAlbumPhotos(trip.id);
@@ -79,6 +91,7 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
   }
 
   function toggle(id: string) {
+    setReadyFiles(null);
     setSelected((old) => {
       const next = new Set(old);
       if (next.has(id)) next.delete(id);
@@ -90,6 +103,45 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
   function endSelecting() {
     setSelecting(false);
     setSelected(new Set());
+    setReadyFiles(null);
+  }
+
+  /**
+   * 고른 사진들을 휴대폰 사진 앱에 저장. 원본을 다 받으면 공유 시트를 띄운다 —
+   * 받는 데 시간이 걸려 바로 못 띄우면 버튼이 [N장 앨범에 저장] 으로 바뀌고 한 번 더 누르면 뜬다.
+   */
+  async function saveSelected() {
+    setErrorMsg(null);
+    if (readyFiles) {
+      const result = await shareFiles(readyFiles);
+      if (result === 'shared') endSelecting();
+      else if (result === 'unsupported') setErrorMsg('이 기기에서는 한 번에 저장할 수 없어요. 한 장씩 열어 저장해 주세요.');
+      return;
+    }
+    const items = dayPhotos.filter((p) => selected.has(p.id));
+    if (items.length === 0) return;
+    if (!canShareFiles()) {
+      // 데스크톱 등 — 파일로 하나씩 내려받는다.
+      items.forEach((it, i) => setTimeout(() => downloadDirect(it), i * 400));
+      endSelecting();
+      return;
+    }
+    if (items.length > MAX_SHARE_COUNT || totalBytes(items) > MAX_SHARE_BYTES) {
+      setErrorMsg(`한 번에 ${MAX_SHARE_COUNT}장, 400MB 까지 저장할 수 있어요. 나눠서 골라 주세요.`);
+      return;
+    }
+    setFetching({ done: 0, total: items.length });
+    try {
+      const files = await fetchAlbumFiles(items, (done) => setFetching({ done, total: items.length }));
+      const result = await shareFiles(files);
+      if (result === 'shared') endSelecting();
+      else if (result === 'unsupported') setErrorMsg('이 기기에서는 한 번에 저장할 수 없어요. 한 장씩 열어 저장해 주세요.');
+      else setReadyFiles(files);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : '저장하지 못했어요');
+    } finally {
+      setFetching(null);
+    }
   }
 
   /** 고른 사진들을 target Day 로. 드라이브 폴더도 서버가 같이 옮긴다. 4장씩 나눠 보낸다. */
@@ -150,7 +202,7 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
           <div className="min-w-0 flex-1">
             <h1 className="text-body-lg font-semibold text-text">앨범</h1>
             <p className="text-caption text-text-muted">
-              {selecting ? '옮길 사진을 골라 주세요' : tripDateRange(trip)}
+              {selecting ? '저장하거나 옮길 사진을 골라 주세요' : tripDateRange(trip)}
             </p>
           </div>
           {dayPhotos.length > 0 && (
@@ -178,6 +230,7 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
               onClick={() => {
                 setDayNo(d.day);
                 setSelected(new Set());
+                setReadyFiles(null);
               }}
             />
           ))}
@@ -191,6 +244,12 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
           onDismiss={upload.dismiss}
           onClearFinished={upload.clearFinished}
         />
+
+        {fetching && (
+          <p className="mx-4 rounded-card border border-hairline bg-card p-3.5 text-body-sm text-text">
+            원본 받는 중 · {fetching.done}/{fetching.total}
+          </p>
+        )}
 
         {moving && (
           <p className="mx-4 rounded-card border border-hairline bg-card p-3.5 text-body-sm text-text">
@@ -257,15 +316,28 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-app">
         <div className="mb-[calc(var(--spacing-tabbar)+84px)] flex justify-end pr-4">
           {selecting ? (
-            <button
-              type="button"
-              disabled={selected.size === 0 || moving !== null}
-              onClick={() => setMoveIds(Array.from(selected))}
-              className="pointer-events-auto flex h-12 items-center gap-1.5 rounded-pill bg-accent px-4 text-body-sm font-semibold text-white shadow-fab disabled:opacity-50"
-            >
-              <CalendarDays className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-              {selected.size}장 날짜 옮기기
-            </button>
+            <div className="pointer-events-auto flex items-center gap-2">
+              {!readyFiles && (
+                <button
+                  type="button"
+                  disabled={selected.size === 0 || moving !== null || fetching !== null}
+                  onClick={() => setMoveIds(Array.from(selected))}
+                  className="flex h-12 items-center gap-1.5 rounded-pill border border-hairline bg-card px-4 text-body-sm font-semibold text-text shadow-fab disabled:opacity-50"
+                >
+                  <CalendarDays className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                  날짜 옮기기
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={selected.size === 0 || moving !== null || fetching !== null}
+                onClick={() => void saveSelected()}
+                className="flex h-12 items-center gap-1.5 rounded-pill bg-accent px-4 text-body-sm font-semibold text-white shadow-fab disabled:opacity-50"
+              >
+                <Download className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+                {readyFiles ? `${readyFiles.length}장 앨범에 저장` : `${selected.size}장 저장`}
+              </button>
+            </div>
           ) : (
             <button
               type="button"

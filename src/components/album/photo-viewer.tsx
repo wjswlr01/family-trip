@@ -2,10 +2,17 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { CalendarDays, Download, Play, Trash2, X } from 'lucide-react';
+import { CalendarDays, Download, Loader2, Play, Trash2, X } from 'lucide-react';
 import { Avatar } from '@/components/ui';
 import { isVideoMime } from '@/lib/album/files';
-import { albumDownloadUrl, albumPlayUrl, albumThumbUrl, type AlbumPhoto } from '@/lib/hooks/use-album';
+import {
+  MAX_SHARE_BYTES,
+  canShareFiles,
+  downloadDirect,
+  fetchAlbumFiles,
+  shareFiles,
+} from '@/lib/album/save';
+import { albumPlayUrl, albumThumbUrl, type AlbumPhoto } from '@/lib/hooks/use-album';
 import { AlbumThumb } from './album-thumb';
 import { Zoomable } from './zoomable';
 
@@ -35,8 +42,36 @@ export function PhotoViewer({ photos, startIndex, myId, onClose, onDelete, onMov
   const [zoomed, setZoomed] = useState(false);
   // 재생 버튼을 누른 동영상. 다른 장으로 넘기면 id 가 달라져 저절로 멈춘다.
   const [playingId, setPlayingId] = useState<string | null>(null);
+  // [저장] — 원본을 받는 중인 사진 id, 받아 두었지만 공유 시트를 못 띄운 파일(한 번 더 누르면 바로 뜬다).
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [ready, setReady] = useState<{ id: string; file: File } | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const photo = photos[Math.min(index, photos.length - 1)];
+
+  /** 한 번 눌러 사진 앱에 저장 — 공유 시트를 바로 띄운다. 못 쓰는 기기는 파일로 내려받는다. */
+  async function onSave(target: AlbumPhoto) {
+    setSaveError(null);
+    if (!canShareFiles() || (target.size_bytes ?? 0) > MAX_SHARE_BYTES) {
+      downloadDirect(target);
+      return;
+    }
+    try {
+      let file = ready?.id === target.id ? ready.file : null;
+      if (!file) {
+        setSavingId(target.id);
+        [file] = await fetchAlbumFiles([target]);
+      }
+      const result = await shareFiles([file]);
+      if (result === 'blocked') setReady({ id: target.id, file });
+      else if (result === 'unsupported') downloadDirect(target);
+      else setReady(null);
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : '저장하지 못했어요');
+    } finally {
+      setSavingId(null);
+    }
+  }
 
   // 연 자리로 바로 — 첫 장부터 스크롤해 가는 모습이 보이지 않게 그리기 전에 맞춘다.
   useLayoutEffect(() => {
@@ -133,9 +168,9 @@ export function PhotoViewer({ photos, startIndex, myId, onClose, onDelete, onMov
         ))}
       </div>
 
-      {error && (
+      {(error || saveError) && (
         <p className="mx-4 mt-3 rounded-card border border-danger-subtle-border bg-danger-subtle p-3 text-body-sm text-danger-strong">
-          {error}
+          {error || saveError}
         </p>
       )}
       <div className="flex flex-none items-center gap-3 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
@@ -167,14 +202,19 @@ export function PhotoViewer({ photos, startIndex, myId, onClose, onDelete, onMov
             <Trash2 className="h-5 w-5" strokeWidth={1.5} />
           </button>
         )}
-        <a
-          href={albumDownloadUrl(photo.id)}
-          download={photo.file_name}
-          className="flex h-11 flex-none items-center gap-1.5 rounded-button bg-white/15 px-3.5 text-body-sm font-semibold"
+        <button
+          type="button"
+          onClick={() => void onSave(photo)}
+          disabled={savingId !== null}
+          className="flex h-11 flex-none items-center gap-1.5 rounded-button bg-white/15 px-3.5 text-body-sm font-semibold disabled:opacity-70"
         >
-          <Download className="h-4 w-4" strokeWidth={1.75} />
-          원본
-        </a>
+          {savingId === photo.id ? (
+            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.75} />
+          ) : (
+            <Download className="h-4 w-4" strokeWidth={1.75} />
+          )}
+          {savingId === photo.id ? '받는 중' : ready?.id === photo.id ? '한 번 더 눌러 저장' : '저장'}
+        </button>
       </div>
     </div>
   );
