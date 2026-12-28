@@ -23,7 +23,7 @@ export function UploadPanel({ items, onRetry, onDismiss, onClearFinished }: Prop
     <section className="mx-4 flex flex-col gap-2 rounded-card border border-hairline bg-card p-3.5">
       <div className="flex items-center gap-2">
         <h2 className="flex-1 text-body-sm font-semibold text-text">
-          {busy > 0 ? `사진 올리는 중 · ${done}/${items.length}` : `${done}장 올렸어요`}
+          {busy > 0 ? `올리는 중 · ${done}/${items.length}` : `${done}장 올렸어요 · ${daySummary(items)}`}
           {failed > 0 && <span className="text-danger-strong"> · 실패 {failed}</span>}
         </h2>
         {failed > 0 && (
@@ -117,4 +117,14 @@ function StatusIcon({ item }: { item: UploadItem }) {
 function formatBytes(n: number): string {
   if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)}MB`;
   return `${Math.max(1, Math.round(n / 1024))}KB`;
+}
+
+/** 올린 것이 어느 Day 로 들어갔는지 — "Day 4 12장, Day 5 3장". 찍은 날짜로 자동 분류되므로 알려 준다. */
+function daySummary(items: UploadItem[]): string {
+  const m = new Map<number, number>();
+  for (const it of items) if (it.status === 'done') m.set(it.dayNo, (m.get(it.dayNo) ?? 0) + 1);
+  return Array.from(m.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([day, n]) => `Day ${day} ${n}장`)
+    .join(', ');
 }

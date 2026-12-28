@@ -73,11 +73,55 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
     return m;
   }, [photosQ.data]);
 
-  // 이미 최신순으로 받아 온다.
+  // 탭 안에서는 찍은 시간순 (created_at 에 촬영 시각이 들어 있다 — lib/album/taken.ts).
   const dayPhotos = useMemo(
-    () => (photosQ.data ?? []).filter((p) => p.day_no === dayNo),
+    () =>
+      (photosQ.data ?? [])
+        .filter((p) => p.day_no === dayNo)
+        .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.file_name.localeCompare(b.file_name)),
     [photosQ.data, dayNo],
   );
+
+  // 이 탭에 사진을 올린 사람들 — 테두리 색이 누구인지 알려 주는 범례.
+  const uploaders = useMemo(() => {
+    const m = new Map<string, { nickname: string; color: string; count: number }>();
+    for (const p of dayPhotos) {
+      const u = m.get(p.uploaded_by);
+      if (u) u.count += 1;
+      else m.set(p.uploaded_by, { nickname: p.uploader?.nickname ?? '?', color: p.uploader?.color ?? '#999999', count: 1 });
+    }
+    return Array.from(m.values()).sort((a, b) => b.count - a.count);
+  }, [dayPhotos]);
+
+  const [showTools] = useState(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('tools'),
+  );
+  // 통합 올리기 이전 사진을 촬영 시각으로 다시 정리 (관리용 — 주소에 ?tools=1 일 때만 버튼이 보인다).
+  const [resort, setResort] = useState<{ done: number; total: number; moved: number; failed: number } | null>(null);
+  async function resortAll() {
+    const ids = (photosQ.data ?? []).map((p) => p.id);
+    const state = { done: 0, total: ids.length, moved: 0, failed: 0 };
+    setResort({ ...state });
+    for (let i = 0; i < ids.length; i += 25) {
+      const chunk = ids.slice(i, i + 25);
+      try {
+        const res = await fetch('/api/album/resort', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ tripId: trip.id, ids: chunk }),
+        });
+        if (!res.ok) throw new Error(String(res.status));
+        const r = (await res.json()) as { moved: number; failed: number };
+        state.moved += r.moved;
+        state.failed += r.failed;
+      } catch {
+        state.failed += chunk.length;
+      }
+      state.done += chunk.length;
+      setResort({ ...state });
+    }
+    qc.invalidateQueries({ queryKey: albumKey(trip.id) });
+  }
 
   useEffect(() => {
     chipRefs.current.get(dayNo)?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -85,7 +129,7 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
 
   function onPick(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.currentTarget.files;
-    if (files && files.length > 0) upload.add(files, dayNo);
+    if (files && files.length > 0) void upload.add(files, trip);
     // 같은 사진을 다시 골라도 change 가 오도록 비운다.
     e.currentTarget.value = '';
   }
@@ -245,6 +289,35 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
           onClearFinished={upload.clearFinished}
         />
 
+        {showTools && (
+          <div className="mx-4 flex items-center gap-2 rounded-card border border-hairline bg-card p-3.5 text-body-sm text-text">
+            <span className="min-w-0 flex-1">
+              {resort
+                ? `촬영 시각으로 정리 · ${resort.done}/${resort.total} · 날짜 바뀜 ${resort.moved} · 실패 ${resort.failed}`
+                : `전체 ${photosQ.data?.length ?? 0}장을 촬영 시각으로 다시 정리`}
+            </span>
+            <button
+              type="button"
+              disabled={resort !== null && resort.done < resort.total}
+              onClick={() => void resortAll()}
+              className="h-9 flex-none rounded-button bg-accent px-3 text-label font-semibold text-white disabled:opacity-50"
+            >
+              정리 시작
+            </button>
+          </div>
+        )}
+
+        {uploaders.length > 0 && (
+          <ul className="mx-4 flex flex-wrap gap-x-3 gap-y-1 text-caption text-text-muted">
+            {uploaders.map((u) => (
+              <li key={u.nickname + u.color} className="flex items-center gap-1">
+                <span className="h-3 w-3 rounded-[3px] border-2" style={{ borderColor: u.color }} />
+                {u.nickname} {u.count}
+              </li>
+            ))}
+          </ul>
+        )}
+
         {fetching && (
           <p className="mx-4 rounded-card border border-hairline bg-card p-3.5 text-body-sm text-text">
             원본 받는 중 · {fetching.done}/{fetching.total}
@@ -269,7 +342,7 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
           <p className="mx-4 rounded-card border border-dashed border-hairline bg-card p-6 text-center text-body-sm text-text-muted">
             Day {dayNo} 에 올린 사진이 없어요.
             <br />
-            오른쪽 아래 [사진·영상 올리기] 로 원본을 올려 주세요.
+            오른쪽 아래 [사진·영상 올리기] 로 올리면 찍은 날짜에 맞춰 들어가요.
           </p>
         ) : (
           <ul className="grid grid-cols-3 gap-0.5">
@@ -287,6 +360,11 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
                   className="relative block w-full"
                 >
                   <AlbumThumb photoId={p.id} size="grid" alt={p.file_name} className="aspect-square w-full" />
+                  {/* 올린 사람의 개인색 테두리 */}
+                  <span
+                    className="pointer-events-none absolute inset-0 border-[3px]"
+                    style={{ borderColor: p.uploader?.color ?? 'transparent' }}
+                  />
                   {isVideoMime(p.mime_type) && (
                     <span className="absolute bottom-1 left-1 grid h-6 w-6 place-items-center rounded-pill bg-contrast/70 text-white">
                       <Play className="h-3.5 w-3.5" strokeWidth={2} fill="currentColor" aria-label="동영상" />
@@ -303,7 +381,7 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
                     </span>
                   )}
                   {selecting && selected.has(p.id) && (
-                    <span className="pointer-events-none absolute inset-0 border-[3px] border-accent" />
+                    <span className="pointer-events-none absolute inset-0 border-[5px] border-accent" />
                   )}
                 </button>
               </li>

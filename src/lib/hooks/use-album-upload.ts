@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { checkPhoto } from '@/lib/album/files';
+import { dayNoForDate, readTaken } from '@/lib/album/taken';
 import { albumErrorMessage, albumKey, type AlbumPhoto, type AlbumUploader } from './use-album';
 
 /**
@@ -24,6 +25,8 @@ export type UploadItem = {
   key: string;
   file: File;
   dayNo: number;
+  /** 읽어 낸 촬영 시각 (ISO). 못 읽었으면 null — 올린 시각으로 등록된다. */
+  takenAt: string | null;
   status: UploadStatus;
   /** 0~1. 드라이브로 보낸 바이트 비율. */
   progress: number;
@@ -61,7 +64,7 @@ export function useAlbumUpload(tripId: string | null | undefined, me: { id: stri
         const res = await fetch('/api/album/complete', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ tripId, dayNo: item.dayNo, fileId }),
+          body: JSON.stringify({ tripId, dayNo: item.dayNo, fileId, takenAt: item.takenAt }),
         });
         if (!res.ok) throw new Error(await albumErrorMessage(res, '앨범에 등록하지 못했어요'));
         const row = (await res.json()) as Omit<AlbumPhoto, 'uploader'>;
@@ -100,21 +103,32 @@ export function useAlbumUpload(tripId: string | null | undefined, me: { id: stri
     qc.invalidateQueries({ queryKey: ['activity', tripId] });
   }, [busy, hadItems, qc, tripId]);
 
-  /** 고른 파일을 큐에 넣는다. 사진이 아닌 것은 올리지 않고 바로 실패로 보여 준다. */
-  const add = useCallback((files: FileList | File[], dayNo: number) => {
-    const added: UploadItem[] = Array.from(files).map((file, i) => {
-      const check = checkPhoto(file.name, file.type, file.size);
-      return {
-        key: `${Date.now()}-${i}-${file.name}`,
-        file,
-        dayNo,
-        status: check.ok ? 'queued' : 'failed',
-        progress: 0,
-        error: check.ok ? null : check.reason,
-        fileId: null,
-      };
-    });
-    setItems((list) => [...list.filter((it) => it.status !== 'done'), ...added]);
+  /**
+   * 고른 파일을 큐에 넣는다. Day 는 고르지 않는다 — 장마다 촬영 시각을 읽어 그 날짜의 Day 로 보낸다.
+   * 촬영 시각을 못 읽은 것은 오늘 날짜의 Day 로. 사진·영상이 아닌 것은 바로 실패로 보여 준다.
+   */
+  const add = useCallback(async (files: FileList | File[], trip: { start_date: string; end_date: string }) => {
+    const list = Array.from(files);
+    const stamp = Date.now();
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const added: UploadItem[] = await Promise.all(
+      list.map(async (file, i) => {
+        const check = checkPhoto(file.name, file.type, file.size);
+        const taken = check.ok ? await readTaken(file, check.mimeType) : null;
+        return {
+          key: `${stamp}-${i}-${file.name}`,
+          file,
+          dayNo: dayNoForDate(trip.start_date, trip.end_date, taken?.localDate ?? today),
+          takenAt: taken?.instant ?? null,
+          status: check.ok ? 'queued' : 'failed',
+          progress: 0,
+          error: check.ok ? null : check.reason,
+          fileId: null,
+        } satisfies UploadItem;
+      }),
+    );
+    setItems((old) => [...old.filter((it) => it.status !== 'done'), ...added]);
   }, []);
 
   /** 실패한 장만 다시. 사진이 아니라서 실패한 것은 다시 해도 같으니 건너뛴다. */

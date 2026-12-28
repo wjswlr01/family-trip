@@ -122,6 +122,8 @@ export type DriveFile = {
   trashed?: boolean;
   hasThumbnail?: boolean;
   thumbnailLink?: string;
+  /** 드라이브가 읽어 둔 EXIF. time 은 'YYYY:MM:DD HH:MM:SS' (시간대 없음). */
+  imageMediaMetadata?: { time?: string };
 };
 
 export async function getFile(fileId: string, fields: string): Promise<DriveFile> {
