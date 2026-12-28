@@ -85,8 +85,16 @@ export async function readTaken(file: File, mimeType: string): Promise<Taken | n
  * 파일 전체를 읽지 않고 상자 머리만 건너뛰며 찾는다 — 아이폰 MOV 는 moov 가 맨 뒤에 있다.
  */
 async function videoCreationTime(file: File): Promise<Date | null> {
-  const read = async (pos: number, len: number) =>
-    new DataView(await file.slice(pos, pos + len).arrayBuffer());
+  return mp4CreationTime(file.size, async (pos, len) => file.slice(pos, pos + len).arrayBuffer());
+}
+
+/** 위와 같되 읽는 방법을 받는다 — 서버는 드라이브에서 구간만 받아 읽는다. */
+export async function mp4CreationTime(
+  fileSize: number,
+  readBytes: (pos: number, len: number) => Promise<ArrayBuffer>,
+): Promise<Date | null> {
+  const file = { size: fileSize };
+  const read = async (pos: number, len: number) => new DataView(await readBytes(pos, len));
 
   const findBox = async (start: number, end: number, type: string) => {
     let pos = start;

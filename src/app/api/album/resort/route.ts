@@ -1,7 +1,7 @@
 import 'server-only';
 import { fail, failFromError, loadTrip, requireUser } from '@/lib/album/server';
-import { dayNoForDate, takenFromExif } from '@/lib/album/taken';
-import { DriveApiError, getFile, moveFile } from '@/lib/drive/client';
+import { dayNoForDate, mp4CreationTime, takenFromExif, type Taken } from '@/lib/album/taken';
+import { DriveApiError, downloadFile, getFile, moveFile } from '@/lib/drive/client';
 import { ensureDayFolder } from '@/lib/drive/folders';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
 
@@ -46,14 +46,17 @@ export async function POST(req: Request) {
   const worker = async () => {
     for (let p = queue.shift(); p; p = queue.shift()) {
       try {
-        if (!String(p.mime_type ?? '').startsWith('image/')) {
-          result.skipped += 1;
-          continue;
+        const mime = String(p.mime_type ?? '');
+        const fileId = p.drive_file_id as string;
+        let taken: Taken | null = null;
+        if (mime.startsWith('image/')) {
+          const file = await getFile(fileId, 'id,imageMediaMetadata(time)');
+          const wall = file.imageMediaMetadata?.time;
+          const isStartDay = typeof wall === 'string' && wall.slice(0, 10).replace(/:/g, '-') === trip.start_date;
+          taken = takenFromExif(wall, null, isStartDay ? '+09:00' : '+11:00');
+        } else if (mime.startsWith('video/')) {
+          taken = await videoTaken(fileId, trip.start_date);
         }
-        const file = await getFile(p.drive_file_id as string, 'id,imageMediaMetadata(time)');
-        const wall = file.imageMediaMetadata?.time;
-        const isStartDay = typeof wall === 'string' && wall.slice(0, 10).replace(/:/g, '-') === trip.start_date;
-        const taken = takenFromExif(wall, null, isStartDay ? '+09:00' : '+11:00');
         if (!taken) {
           result.skipped += 1;
           continue;
@@ -87,4 +90,26 @@ export async function POST(req: Request) {
     return failFromError(e);
   }
   return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
+}
+
+/**
+ * 동영상의 촬영 시각 — 드라이브에서 상자 머리만 구간으로 받아 mvhd 를 읽는다 (파일 전체를 받지 않는다).
+ * mvhd 는 UTC 라 달력 날짜는 찍은 곳 시간대로 바꿔야 한다: 출국 다음 날 00:00 UTC 전은 한국, 그 뒤는 시드니.
+ */
+async function videoTaken(fileId: string, startDate: string): Promise<Taken | null> {
+  const meta = await getFile(fileId, 'id,size');
+  const size = Number(meta.size ?? 0);
+  if (!size) return null;
+  const at = await mp4CreationTime(size, async (pos, len) => {
+    const end = Math.min(pos + len, size) - 1;
+    if (end < pos) return new ArrayBuffer(0);
+    const res = await downloadFile(fileId, `bytes=${pos}-${end}`);
+    if (!res.ok) throw new DriveApiError(res.status, await res.text());
+    return res.arrayBuffer();
+  });
+  if (!at || at.getTime() < Date.UTC(2000, 0, 1) || at.getTime() > Date.now() + 86_400_000) return null;
+  const [y, m, d] = startDate.split('-').map(Number);
+  const offsetHours = at.getTime() < Date.UTC(y, m - 1, d + 1) ? 9 : 11;
+  const local = new Date(at.getTime() + offsetHours * 3_600_000);
+  return { instant: at.toISOString(), localDate: local.toISOString().slice(0, 10) };
 }
