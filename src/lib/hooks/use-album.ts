@@ -33,13 +33,24 @@ export function useAlbumPhotos(tripId: string | null | undefined) {
     enabled: !!tripId,
     queryFn: async () => {
       const supabase = createSupabaseBrowserClient();
-      const { data, error } = await supabase
-        .from('album_photos')
-        .select(ALBUM_COLUMNS)
-        .eq('trip_id', tripId)
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as unknown as AlbumPhoto[];
+      // Supabase 는 한 번에 최대 1000행만 준다. 나눠 받지 않으면 1000장을 넘는 순간
+      // 오래된 사진부터 목록에서 사라져 "지워진 것처럼" 보인다 (실제로는 그대로 있다).
+      const PAGE = 1000;
+      const all: AlbumPhoto[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await supabase
+          .from('album_photos')
+          .select(ALBUM_COLUMNS)
+          .eq('trip_id', tripId)
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(from, from + PAGE - 1);
+        if (error) throw error;
+        const rows = (data ?? []) as unknown as AlbumPhoto[];
+        all.push(...rows);
+        if (rows.length < PAGE) break;
+      }
+      return all;
     },
   });
 }
