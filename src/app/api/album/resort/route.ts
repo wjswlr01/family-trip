@@ -1,6 +1,6 @@
 import 'server-only';
 import { fail, failFromError, loadTrip, requireUser } from '@/lib/album/server';
-import { dayNoForDate, mp4CreationTime, takenFromExif, type Taken } from '@/lib/album/taken';
+import { dayNoForDate, mp4Taken, takenFromExif, type Taken } from '@/lib/album/taken';
 import { DriveApiError, downloadFile, getFile, moveFile } from '@/lib/drive/client';
 import { ensureDayFolder } from '@/lib/drive/folders';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
@@ -93,23 +93,25 @@ export async function POST(req: Request) {
 }
 
 /**
- * 동영상의 촬영 시각 — 드라이브에서 상자 머리만 구간으로 받아 mvhd 를 읽는다 (파일 전체를 받지 않는다).
- * mvhd 는 UTC 라 달력 날짜는 찍은 곳 시간대로 바꿔야 한다: 출국 다음 날 00:00 UTC 전은 한국, 그 뒤는 시드니.
+ * 동영상의 촬영 시각 — 드라이브에서 moov 만 구간으로 받아 읽는다 (파일 전체를 받지 않는다).
+ * 아이폰 영상은 애플 creationdate 를 쓴다 (lib/album/taken.ts). 그 밖의 mvhd 는 UTC 라 달력 날짜는 찍은 곳 시간대로 바꿔야 한다: 출국 다음 날 00:00 UTC 전은 한국, 그 뒤는 시드니.
  */
 async function videoTaken(fileId: string, startDate: string): Promise<Taken | null> {
   const meta = await getFile(fileId, 'id,size');
   const size = Number(meta.size ?? 0);
   if (!size) return null;
-  const at = await mp4CreationTime(size, async (pos, len) => {
+  const v = await mp4Taken(size, async (pos, len) => {
     const end = Math.min(pos + len, size) - 1;
     if (end < pos) return new ArrayBuffer(0);
     const res = await downloadFile(fileId, `bytes=${pos}-${end}`);
     if (!res.ok) throw new DriveApiError(res.status, await res.text());
     return res.arrayBuffer();
   });
-  if (!at || at.getTime() < Date.UTC(2000, 0, 1) || at.getTime() > Date.now() + 86_400_000) return null;
+  if (!v || v.at.getTime() < Date.UTC(2000, 0, 1) || v.at.getTime() > Date.now() + 86_400_000) return null;
+  // 아이폰 영상은 찍은 곳의 날짜가 같이 들어 있다. 없으면(mvhd, UTC) 시간대를 가정해 날짜를 낸다.
+  if (v.localDate) return { instant: v.at.toISOString(), localDate: v.localDate };
   const [y, m, d] = startDate.split('-').map(Number);
-  const offsetHours = at.getTime() < Date.UTC(y, m - 1, d + 1) ? 9 : 11;
-  const local = new Date(at.getTime() + offsetHours * 3_600_000);
-  return { instant: at.toISOString(), localDate: local.toISOString().slice(0, 10) };
+  const offsetHours = v.at.getTime() < Date.UTC(y, m - 1, d + 1) ? 9 : 11;
+  const local = new Date(v.at.getTime() + offsetHours * 3_600_000);
+  return { instant: v.at.toISOString(), localDate: local.toISOString().slice(0, 10) };
 }

@@ -66,8 +66,8 @@ export async function readTaken(file: File, mimeType: string): Promise<Taken | n
         takenFromExif(tags?.CreateDate, tags?.OffsetTimeDigitized);
       if (fromExif && plausible(new Date(fromExif.instant))) return fromExif;
     } else if (mimeType.startsWith('video/')) {
-      const at = await videoCreationTime(file);
-      if (at && plausible(at)) return { instant: at.toISOString(), localDate: localDateOf(at) };
+      const v = await videoCreationTime(file);
+      if (v && plausible(v.at)) return { instant: v.at.toISOString(), localDate: v.localDate ?? localDateOf(v.at) };
     }
   } catch {
     // 못 읽는 형식 — 아래 수정 시각으로.
@@ -81,19 +81,24 @@ export async function readTaken(file: File, mimeType: string): Promise<Taken | n
 }
 
 /**
- * MP4/MOV 의 moov > mvhd creation_time (1904-01-01 UTC 기준 초).
- * 파일 전체를 읽지 않고 상자 머리만 건너뛰며 찾는다 — 아이폰 MOV 는 moov 가 맨 뒤에 있다.
+ * MP4/MOV 의 촬영 시각. 파일 전체를 읽지 않고 상자 머리만 건너뛰며 moov 를 찾는다.
+ *
+ * 1) 아이폰 영상: moov 안의 'com.apple.quicktime.creationdate' 값 ("2026-12-29T11:02:20+1100").
+ *    아이폰 사진 앱에서 골라 올리면 iOS 가 영상을 새로 내보내는데, 이때 mvhd 의 시각은 "내보낸 시각"
+ *    (= 올린 시각) 으로 바뀌고 진짜 촬영 시각은 이 값에만 남는다. 시간대까지 들어 있다.
+ * 2) 그 밖(안드로이드 등): mvhd creation_time (1904-01-01 UTC 기준 초). 달력 날짜는 부르는 쪽이 정한다.
  */
-async function videoCreationTime(file: File): Promise<Date | null> {
-  return mp4CreationTime(file.size, async (pos, len) => file.slice(pos, pos + len).arrayBuffer());
+export type VideoTaken = { at: Date; localDate: string | null };
+
+async function videoCreationTime(file: File): Promise<VideoTaken | null> {
+  return mp4Taken(file.size, async (pos, len) => file.slice(pos, pos + len).arrayBuffer());
 }
 
 /** 위와 같되 읽는 방법을 받는다 — 서버는 드라이브에서 구간만 받아 읽는다. */
-export async function mp4CreationTime(
+export async function mp4Taken(
   fileSize: number,
   readBytes: (pos: number, len: number) => Promise<ArrayBuffer>,
-): Promise<Date | null> {
-  const file = { size: fileSize };
+): Promise<VideoTaken | null> {
   const read = async (pos: number, len: number) => new DataView(await readBytes(pos, len));
 
   const findBox = async (start: number, end: number, type: string) => {
@@ -118,15 +123,48 @@ export async function mp4CreationTime(
     return null;
   };
 
-  const moov = await findBox(0, file.size, 'moov');
+  const moov = await findBox(0, fileSize, 'moov');
   if (!moov) return null;
+
+  // 1) 애플 creationdate — moov 안 어디든 글자로 들어 있다. 작으면 통째로, 크면 앞뒤만 읽는다.
+  const WHOLE = 4 * 1024 * 1024;
+  const EDGE = 512 * 1024;
+  const moovLen = moov.end - moov.body;
+  const parts =
+    moovLen <= WHOLE
+      ? [await readBytes(moov.body, moovLen)]
+      : [await readBytes(moov.body, EDGE), await readBytes(moov.end - EDGE, EDGE)];
+  for (const part of parts) {
+    const apple = appleCreationDate(new Uint8Array(part));
+    if (apple) return apple;
+  }
+
+  // 2) mvhd
   const mvhd = await findBox(moov.body, moov.end, 'mvhd');
   if (!mvhd) return null;
   const v = await read(mvhd.body, 12);
   if (v.byteLength < 12) return null;
   const secs = v.getUint8(0) === 1 ? v.getUint32(4) * 2 ** 32 + v.getUint32(8) : v.getUint32(4);
   if (!secs) return null;
-  return new Date(Date.UTC(1904, 0, 1) + secs * 1000);
+  return { at: new Date(Date.UTC(1904, 0, 1) + secs * 1000), localDate: null };
+}
+
+/** 바이트 안에서 "YYYY-MM-DDTHH:MM:SS+HHMM" 글자를 찾는다 (애플 creationdate 값). */
+function appleCreationDate(bytes: Uint8Array): VideoTaken | null {
+  const isDigit = (c: number) => c >= 48 && c <= 57;
+  for (let i = 0; i + 24 <= bytes.length; i++) {
+    // 모양: dddd-dd-ddTdd:dd:dd±dddd — 'T'(84) 가 10번째에 있는 자리만 자세히 본다.
+    if (bytes[i + 10] !== 84 || bytes[i + 4] !== 45 || bytes[i + 7] !== 45) continue;
+    if (!isDigit(bytes[i]) || bytes[i + 13] !== 58 || bytes[i + 16] !== 58) continue;
+    const sign = bytes[i + 19];
+    if (sign !== 43 && sign !== 45) continue;
+    const text = String.fromCharCode(...bytes.subarray(i, i + 24));
+    const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})([+-]\d{2})(\d{2})$/.exec(text);
+    if (!m) continue;
+    const at = new Date(`${m[1]}T${m[2]}${m[3]}:${m[4]}`);
+    if (!Number.isNaN(at.getTime())) return { at, localDate: m[1] };
+  }
+  return null;
 }
 
 /** 'YYYY-MM-DD' 가 여행의 몇 번째 Day 인가. 여행 전이면 0, 끝난 뒤면 마지막 Day 로 붙인다. */
