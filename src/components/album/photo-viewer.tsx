@@ -7,9 +7,10 @@ import { Avatar } from '@/components/ui';
 import { isVideoMime } from '@/lib/album/files';
 import {
   MAX_SHARE_BYTES,
-  canShareFiles,
   downloadDirect,
+  downloadedNote,
   fetchAlbumFiles,
+  savesViaShareSheet,
   shareFiles,
 } from '@/lib/album/save';
 import { albumPlayUrl, albumThumbUrl, type AlbumPhoto } from '@/lib/hooks/use-album';
@@ -46,14 +47,21 @@ export function PhotoViewer({ photos, startIndex, myId, onClose, onDelete, onMov
   const [savingId, setSavingId] = useState<string | null>(null);
   const [ready, setReady] = useState<{ id: string; file: File } | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // 바로 내려받은 사진 — 어디에 저장됐는지 알려 준다. 다른 장으로 넘기면 사라진다.
+  const [savedNote, setSavedNote] = useState<{ id: string; text: string } | null>(null);
 
   const photo = photos[Math.min(index, photos.length - 1)];
 
-  /** 한 번 눌러 사진 앱에 저장 — 공유 시트를 바로 띄운다. 못 쓰는 기기는 파일로 내려받는다. */
+  function download(target: AlbumPhoto) {
+    downloadDirect(target);
+    setSavedNote({ id: target.id, text: downloadedNote(1) });
+  }
+
+  /** 한 번 눌러 저장 — 아이폰은 공유 시트, 안드로이드·컴퓨터는 바로 내려받기 (lib/album/save.ts). */
   async function onSave(target: AlbumPhoto) {
     setSaveError(null);
-    if (!canShareFiles() || (target.size_bytes ?? 0) > MAX_SHARE_BYTES) {
-      downloadDirect(target);
+    if (!savesViaShareSheet() || (target.size_bytes ?? 0) > MAX_SHARE_BYTES) {
+      download(target);
       return;
     }
     try {
@@ -64,7 +72,7 @@ export function PhotoViewer({ photos, startIndex, myId, onClose, onDelete, onMov
       }
       const result = await shareFiles([file]);
       if (result === 'blocked') setReady({ id: target.id, file });
-      else if (result === 'unsupported') downloadDirect(target);
+      else if (result === 'unsupported') download(target);
       else setReady(null);
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : '저장하지 못했어요');
@@ -167,6 +175,12 @@ export function PhotoViewer({ photos, startIndex, myId, onClose, onDelete, onMov
           </div>
         ))}
       </div>
+
+      {savedNote?.id === photo.id && !saveError && (
+        <p role="status" className="mx-4 mt-3 rounded-card bg-white/15 p-3 text-body-sm text-white">
+          {savedNote.text}
+        </p>
+      )}
 
       {(error || saveError) && (
         <p className="mx-4 mt-3 rounded-card border border-danger-subtle-border bg-danger-subtle p-3 text-body-sm text-danger-strong">

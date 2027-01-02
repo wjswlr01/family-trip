@@ -1,9 +1,11 @@
 /**
- * 사진·동영상을 휴대폰 사진 앱(앨범) 에 저장 — 기기의 공유 시트를 바로 띄운다.
+ * 사진·동영상을 휴대폰 사진 앱(앨범) 에 저장 — 기기마다 가장 짧은 길이 다르다.
  *
- * 웹 페이지가 사진 앱에 직접 쓰는 방법은 없다. 가장 짧은 길이 Web Share(files) 다:
- * 공유 시트가 뜨고 거기서 [이미지 저장] 한 번이면 사진 앱에 들어간다. 여러 장도 한 번에 된다.
- * (전에는 다운로드 → 미리보기 → 더 보기 → 공유 → 저장 순서였다.)
+ * - 아이폰·아이패드: 내려받은 파일은 [파일] 앱으로 가고 사진 앱에는 안 들어간다. 그래서
+ *   Web Share(files) 로 공유 시트를 띄운다. 거기 있는 [이미지 저장] 한 번이면 사진 앱에 들어간다.
+ * - 안드로이드: 공유 시트에 [이미지 저장] 이 없다 (카카오톡 등으로 보내기만 된다). 대신 내려받은
+ *   사진·영상이 갤러리의 'Download' 앨범에 바로 나타난다. 그래서 그냥 내려받는다.
+ * - 컴퓨터: 내려받는다.
  *
  * 공유 시트는 사용자가 누른 직후에만 띄울 수 있다. 원본을 받는 데 시간이 걸려 그 사이
  * 허용 시간이 지나면 'blocked' 를 돌려준다 — 부르는 쪽이 받아 둔 파일로 한 번 더 누르게 한다.
@@ -25,9 +27,23 @@ export function totalBytes(items: SaveItem[]): number {
   return items.reduce((sum, it) => sum + (it.size_bytes ?? 0), 0);
 }
 
-/** 이 기기·브라우저가 파일 공유를 지원하는가 (아이폰 사파리·안드로이드 크롬은 지원, 데스크톱은 대개 아님). */
-export function canShareFiles(): boolean {
-  if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') return false;
+export function isAndroid(): boolean {
+  return typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+}
+
+/** 아이폰·아이패드. 아이패드 사파리는 UA 가 맥과 같아서 터치 지원 여부로 가른다. */
+function isIos(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) return true;
+  return /Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+}
+
+/**
+ * 저장에 공유 시트를 쓸 기기인가 — 아이폰·아이패드만. 안드로이드와 맥도 파일 공유 자체는
+ * 지원하지만 공유 시트에 "사진 앱에 저장" 이 없어서, 지원 여부만 보고 고르면 저장할 길이 없어진다.
+ */
+export function savesViaShareSheet(): boolean {
+  if (!isIos() || typeof navigator.share !== 'function') return false;
   if (typeof navigator.canShare !== 'function') return false;
   try {
     return navigator.canShare({ files: [new File([''], 'a.jpg', { type: 'image/jpeg' })] });
@@ -76,7 +92,7 @@ export async function shareFiles(files: File[]): Promise<ShareResult> {
   }
 }
 
-/** 공유를 못 쓰는 기기·너무 큰 파일 — 예전처럼 파일로 내려받는다. */
+/** 안드로이드·컴퓨터·너무 큰 파일 — 파일로 바로 내려받는다. */
 export function downloadDirect(item: SaveItem): void {
   const a = document.createElement('a');
   a.href = albumDownloadUrl(item.id);
@@ -84,4 +100,22 @@ export function downloadDirect(item: SaveItem): void {
   document.body.appendChild(a);
   a.click();
   a.remove();
+}
+
+/** 여러 개를 차례로 내려받기 시작한다. 한꺼번에 시작하면 브라우저가 일부를 버려서 간격을 둔다. */
+export async function downloadAll(items: SaveItem[], onProgress?: (started: number) => void): Promise<void> {
+  for (let i = 0; i < items.length; i++) {
+    downloadDirect(items[i]);
+    onProgress?.(i + 1);
+    if (i < items.length - 1) await new Promise((r) => setTimeout(r, 700));
+  }
+}
+
+/** 내려받은 것이 어디로 갔는지 — 안드로이드는 알림만 잠깐 뜨고 지나가서 찾지 못하기 쉽다. */
+export function downloadedNote(count: number): string {
+  const n = count > 1 ? `${count}개를 ` : '';
+  if (isAndroid()) return `${n}갤러리에 저장하고 있어요. 갤러리 → 앨범 → 'Download' 에서 볼 수 있어요.`;
+  // 아이폰은 너무 커서 공유 시트를 못 쓰는 영상만 여기로 온다.
+  if (isIos()) return `${n}[파일] 앱의 다운로드 폴더에 저장하고 있어요.`;
+  return `${n}다운로드 폴더에 저장하고 있어요.`;
 }

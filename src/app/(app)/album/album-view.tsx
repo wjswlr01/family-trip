@@ -12,9 +12,10 @@ import { ALBUM_ACCEPT, isVideoMime } from '@/lib/album/files';
 import {
   MAX_SHARE_BYTES,
   MAX_SHARE_COUNT,
-  canShareFiles,
-  downloadDirect,
+  downloadAll,
+  downloadedNote,
   fetchAlbumFiles,
+  savesViaShareSheet,
   shareFiles,
   totalBytes,
 } from '@/lib/album/save';
@@ -57,6 +58,7 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
   // 여러 장 저장 — 원본을 받는 동안의 진행, 다 받은 파일(공유 시트는 한 번 더 눌러야 뜬다).
   const [fetching, setFetching] = useState<{ done: number; total: number } | null>(null);
   const [readyFiles, setReadyFiles] = useState<File[] | null>(null);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
 
   const qc = useQueryClient();
   const photosQ = useAlbumPhotos(trip.id);
@@ -156,6 +158,7 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
    */
   async function saveSelected() {
     setErrorMsg(null);
+    setSavedNote(null);
     if (readyFiles) {
       const result = await shareFiles(readyFiles);
       if (result === 'shared') endSelecting();
@@ -164,10 +167,15 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
     }
     const items = dayPhotos.filter((p) => selected.has(p.id));
     if (items.length === 0) return;
-    if (!canShareFiles()) {
-      // 데스크톱 등 — 파일로 하나씩 내려받는다.
-      items.forEach((it, i) => setTimeout(() => downloadDirect(it), i * 400));
+    if (!savesViaShareSheet()) {
+      // 안드로이드·컴퓨터 — 하나씩 차례로 내려받는다 (안드로이드는 갤러리에 바로 나타난다).
       endSelecting();
+      setSavedNote(
+        items.length > 1
+          ? `${downloadedNote(items.length)} '여러 파일 다운로드' 를 물으면 [허용] 을 눌러 주세요.`
+          : downloadedNote(1),
+      );
+      await downloadAll(items);
       return;
     }
     if (items.length > MAX_SHARE_COUNT || totalBytes(items) > MAX_SHARE_BYTES) {
@@ -275,6 +283,7 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
                 setDayNo(d.day);
                 setSelected(new Set());
                 setReadyFiles(null);
+                setSavedNote(null);
               }}
             />
           ))}
@@ -316,6 +325,12 @@ function Album({ trip, me, requestedDay }: Props & { trip: Trip }) {
               </li>
             ))}
           </ul>
+        )}
+
+        {savedNote && !selecting && (
+          <p role="status" className="mx-4 rounded-card border border-hairline bg-card p-3.5 text-body-sm text-text">
+            {savedNote}
+          </p>
         )}
 
         {fetching && (
